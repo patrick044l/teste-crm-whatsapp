@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulador de WhatsApp</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="flex justify-center bg-gray-200">
+
+  <main class="flex h-dvh w-full max-w-md flex-col bg-[#efeae2] shadow-lg">
+
+    <!-- Topo: dados do cliente que está "usando o WhatsApp" -->
+    <header class="space-y-2 bg-[#075e54] p-4 text-white">
+      <h1 class="text-lg font-semibold">Simulador de WhatsApp</h1>
+      <div class="flex gap-2">
+        <input id="campoNome" type="text" placeholder="Seu nome" class="w-1/2 rounded bg-white px-3 py-2 text-sm text-gray-900">
+        <input id="campoTelefone" type="tel" placeholder="Telefone com DDD" class="w-1/2 rounded bg-white px-3 py-2 text-sm text-gray-900">
+      </div>
+    </header>
+
+    <!-- Meio: os balões da conversa -->
+    <section id="areaMensagens" class="flex-1 space-y-2 overflow-y-auto p-4"></section>
+
+    <p id="avisoErro" role="alert" class="px-4 py-1 text-sm text-red-700"></p>
+
+    <!-- Rodapé: escrever e enviar -->
+    <form id="formularioMensagem" class="flex gap-2 bg-gray-100 p-3">
+      <input id="campoTexto" type="text" placeholder="Mensagem" autocomplete="off" class="min-w-0 flex-1 rounded-full bg-white px-4 py-2">
+      <button id="botaoEnviar" type="submit" class="rounded-full bg-[#008069] px-5 py-2 font-medium text-white disabled:opacity-50">Enviar</button>
+    </form>
+  </main>
+
+  <script>
+    // Partes da tela que o código usa
+    const formulario = document.getElementById('formularioMensagem');
+    const campoNome = document.getElementById('campoNome');
+    const campoTelefone = document.getElementById('campoTelefone');
+    const campoTexto = document.getElementById('campoTexto');
+    const botaoEnviar = document.getElementById('botaoEnviar');
+    const areaMensagens = document.getElementById('areaMensagens');
+    const avisoErro = document.getElementById('avisoErro');
+
+    // Desenha um balão na conversa com o texto e a hora
+    function mostrarMensagem(mensagem) {
+      const balao = document.createElement('div');
+      balao.className = 'ml-auto w-fit max-w-[80%] rounded-lg bg-[#d9fdd3] px-3 py-2 shadow-sm';
+
+      const texto = document.createElement('p');
+      texto.className = 'whitespace-pre-wrap break-words';
+      // textContent mostra o texto puro: se alguém digitar código, ele não é executado
+      texto.textContent = mensagem.content;
+
+      const hora = document.createElement('span');
+      hora.className = 'block text-right text-xs text-gray-500';
+      hora.textContent = new Date(mensagem.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' ✓';
+
+      balao.append(texto, hora);
+      areaMensagens.appendChild(balao);
+      areaMensagens.scrollTop = areaMensagens.scrollHeight; // rola até a última mensagem
+    }
+
+    // Envia a mensagem para o back-end, como o WhatsApp faria
+    async function enviarMensagem(evento) {
+      evento.preventDefault(); // não deixa a página recarregar
+
+      const nome = campoNome.value.trim();
+      // Guarda só os números, para o mesmo telefone não virar dois contatos
+      const telefone = campoTelefone.value.replace(/\D/g, '');
+      const texto = campoTexto.value.trim();
+
+      if (!nome || !telefone || !texto) {
+        avisoErro.textContent = 'Preencha nome, telefone e mensagem.';
+        return;
+      }
+
+      avisoErro.textContent = '';
+      botaoEnviar.disabled = true; // evita enviar duas vezes com clique repetido
+
+      try {
+        const resposta = await fetch('/api/webhook/message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: telefone, name: nome, message: texto }),
+        });
+        const dados = await resposta.json();
+
+        if (!resposta.ok) throw new Error(dados.erro);
+
+        mostrarMensagem(dados.mensagem);
+        campoTexto.value = '';
+      } catch (erro) {
+        avisoErro.textContent = `Não foi possível enviar: ${erro.message}`;
+      }
+
+      botaoEnviar.disabled = false;
+      campoTexto.focus();
+    }
+
+    formulario.addEventListener('submit', enviarMensagem);
+
+    // Outro telefone é outra pessoa: a conversa na tela recomeça
+    campoTelefone.addEventListener('change', () => areaMensagens.replaceChildren());
+  </script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Bibliotecas instaladas (voltam com "npm install")
+node_modules/
+
+# Chaves secretas: nunca vão para o GitHub
+.env
+.env.*
+!.env.example
+
+# Arquivos temporários do sistema e das ferramentas
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+.vercel
+.claude/

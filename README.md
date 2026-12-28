@@ -1,0 +1,92 @@
+# CRM de WhatsApp
+
+Um ambiente simples de mensageria, com duas telas:
+
+- **Simulador de WhatsApp** (`/`): o cliente informa nome e telefone e envia mensagens.
+- **CRM** (`/crm.html`): o atendente vê os contatos, abre o histórico da conversa e muda o status (`Novo`, `Em atendimento`, `Fechado`).
+
+O simulador envia cada mensagem para o back-end, como faria uma integração com o WhatsApp, e o back-end salva no banco.
+
+```
+Simulador  →  Back-end (webhook)  →  Supabase  →  Back-end  →  CRM
+```
+
+## Por que escolhi essa stack
+
+- **Node.js + Express:** uso JavaScript no front e no back, e criar um webhook com Express é direto.
+- **HTML + Tailwind (CDN) + JavaScript puro:** são só duas telas, sem etapa de build e fáceis de ler.
+- **Supabase:** banco PostgreSQL pronto, que eu já uso no dia a dia, e com Realtime para as próximas melhorias.
+- **Vercel:** publica direto a partir do GitHub; o projeto já tem o `vercel.json`.
+
+## Como rodar no seu computador
+
+Você precisa do [Node.js](https://nodejs.org) 22 ou superior e de uma conta no [Supabase](https://supabase.com).
+
+### 1. Baixe o projeto e instale as bibliotecas
+Clone este repositório, entre na pasta e rode:
+```bash
+npm install
+```
+
+### 2. Crie as tabelas
+No **SQL Editor** do seu projeto Supabase, rode:
+```sql
+create table contacts (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  phone text not null unique,
+  status text default 'Novo',
+  created_at timestamptz default now()
+);
+
+create table messages (
+  id uuid primary key default gen_random_uuid(),
+  contact_id uuid references contacts (id),
+  sender text not null,
+  content text not null,
+  created_at timestamptz default now()
+);
+
+-- permite que o back-end leia e grave nas tabelas
+grant select, insert, update, delete on contacts, messages to service_role;
+```
+
+### 3. Configure as chaves
+Copie o modelo:
+```bash
+cp .env.example .env
+```
+Abra o `.env` e preencha:
+
+| Variável | Onde encontrar no Supabase |
+|---|---|
+| `SUPABASE_URL` | Project Settings → Data API |
+| `SUPABASE_KEY` | Project Settings → API Keys → Secret key |
+
+A chave secreta fica só no back-end. O arquivo `.env` não vai para o GitHub.
+
+### 4. Ligue o servidor
+```bash
+npm run dev
+```
+- Simulador: http://localhost:3000
+- CRM: http://localhost:3000/crm.html
+
+## Rotas da API
+
+| Método | Rota | O que faz |
+|---|---|---|
+| `POST` | `/api/webhook/message` | Recebe `phone`, `name` e `message` e salva |
+| `GET` | `/api/contacts` | Lista os contatos |
+| `GET` | `/api/messages/:contactId` | Mostra o histórico de um contato |
+| `PATCH` | `/api/contacts/:contactId/status` | Muda o status |
+
+## Decisões do MVP
+
+O projeto não tem login, por isso deixei o RLS do Supabase desativado. Em produção, eu ativaria o RLS com políticas por usuário autenticado.
+
+## Próximos passos
+
+- Responder o cliente pelo CRM
+- Mensagens em tempo real
+- Automação de status com n8n

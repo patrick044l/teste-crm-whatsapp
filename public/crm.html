@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CRM de atendimento</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+</head>
+<body class="flex h-dvh flex-col bg-gray-100">
+
+  <header class="flex items-center justify-between bg-[#075e54] p-4 text-white">
+    <h1 class="text-lg font-semibold">CRM de atendimento</h1>
+    <button id="botaoAtualizar" type="button" class="rounded bg-white/20 px-3 py-1 text-sm">Atualizar</button>
+  </header>
+
+  <p id="avisoErro" role="alert" class="px-4 text-sm text-red-700"></p>
+
+  <main class="flex min-h-0 flex-1">
+
+    <!-- Esquerda: quem já mandou mensagem -->
+    <aside class="w-2/5 max-w-xs overflow-y-auto border-r border-gray-300 bg-white">
+      <ul id="listaContatos"></ul>
+    </aside>
+
+    <!-- Direita: a conversa do contato escolhido -->
+    <section class="flex min-w-0 flex-1 flex-col bg-[#efeae2]">
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-gray-200 p-3">
+        <h2 id="tituloConversa" class="font-medium">Escolha um contato</h2>
+        <select id="campoStatus" aria-label="Status do contato" class="hidden rounded bg-white px-2 py-1 text-sm">
+          <option>Novo</option>
+          <option>Em atendimento</option>
+          <option>Fechado</option>
+        </select>
+      </div>
+      <div id="areaMensagens" class="flex-1 space-y-2 overflow-y-auto p-4"></div>
+    </section>
+  </main>
+
+  <script>
+    // Partes da tela que o código usa
+    const listaContatos = document.getElementById('listaContatos');
+    const tituloConversa = document.getElementById('tituloConversa');
+    const campoStatus = document.getElementById('campoStatus');
+    const areaMensagens = document.getElementById('areaMensagens');
+    const botaoAtualizar = document.getElementById('botaoAtualizar');
+    const avisoErro = document.getElementById('avisoErro');
+
+    let contatoAberto = null; // o contato que o atendente clicou
+
+    // Chama o back-end e devolve os dados; se ele responder com erro, o erro aparece na tela
+    async function chamarApi(url, opcoes) {
+      const resposta = await fetch(url, opcoes);
+      const dados = await resposta.json();
+      if (!resposta.ok) throw new Error(dados.erro);
+      return dados;
+    }
+
+    function mostrarErro(erro) {
+      avisoErro.textContent = `Algo deu errado: ${erro.message}`;
+    }
+
+    // Cria um pedaço da tela; textContent não executa código digitado pelo cliente
+    function criarElemento(tipo, classes, texto = '') {
+      const elemento = document.createElement(tipo);
+      elemento.className = classes;
+      elemento.textContent = texto;
+      return elemento;
+    }
+
+    // Uma linha da lista: nome, telefone e status
+    function criarItemContato(contato) {
+      const destaque = contato.id === contatoAberto?.id ? 'bg-gray-100' : '';
+      const botao = criarElemento('button', `block w-full border-b border-gray-200 p-3 text-left ${destaque}`);
+      botao.type = 'button';
+      botao.append(
+        criarElemento('strong', 'block truncate', contato.name),
+        criarElemento('span', 'block text-sm text-gray-500', contato.phone),
+        criarElemento('span', 'text-xs font-medium text-[#008069]', contato.status),
+      );
+      botao.addEventListener('click', () => abrirContato(contato));
+
+      const item = criarElemento('li', '');
+      item.appendChild(botao);
+      return item;
+    }
+
+    // Um balão: cliente à esquerda (branco), atendente à direita (verde)
+    function criarBalao(mensagem) {
+      const lado = mensagem.sender === 'cliente' ? 'bg-white' : 'ml-auto bg-[#d9fdd3]';
+      const balao = criarElemento('div', `w-fit max-w-[80%] rounded-lg px-3 py-2 shadow-sm ${lado}`);
+      const hora = new Date(mensagem.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      balao.append(
+        criarElemento('p', 'whitespace-pre-wrap break-words', mensagem.content),
+        criarElemento('span', 'block text-right text-xs text-gray-500', hora),
+      );
+      return balao;
+    }
+
+    // Busca os contatos e monta a lista da esquerda
+    async function carregarContatos() {
+      try {
+        const contatos = await chamarApi('/api/contacts');
+        listaContatos.replaceChildren(...contatos.map(criarItemContato));
+      } catch (erro) {
+        mostrarErro(erro);
+      }
+    }
+
+    // Busca o histórico do contato aberto
+    async function carregarMensagens() {
+      const idPedido = contatoAberto.id;
+      try {
+        const mensagens = await chamarApi(`/api/messages/${idPedido}`);
+        // Se o atendente já clicou em outro contato, ignora esta resposta
+        if (idPedido !== contatoAberto.id) return;
+
+        const temNovidade = mensagens.length !== areaMensagens.children.length;
+        areaMensagens.replaceChildren(...mensagens.map(criarBalao));
+        // Só rola para o fim quando chega mensagem nova
+        if (temNovidade) areaMensagens.scrollTop = areaMensagens.scrollHeight;
+      } catch (erro) {
+        mostrarErro(erro);
+      }
+    }
+
+    function atualizarTela() {
+      avisoErro.textContent = '';
+      carregarContatos();
+      if (contatoAberto) carregarMensagens();
+    }
+
+    // Ao clicar em um contato, mostra o nome, o status e a conversa dele
+    function abrirContato(contato) {
+      contatoAberto = contato;
+      tituloConversa.textContent = `${contato.name} · ${contato.phone}`;
+      campoStatus.value = contato.status;
+      campoStatus.classList.remove('hidden');
+      areaMensagens.replaceChildren();
+      atualizarTela();
+    }
+
+    // Salva o novo status e atualiza a lista
+    async function mudarStatus() {
+      try {
+        await chamarApi(`/api/contacts/${contatoAberto.id}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: campoStatus.value }),
+        });
+        carregarContatos();
+      } catch (erro) {
+        mostrarErro(erro);
+      }
+    }
+
+    campoStatus.addEventListener('change', mudarStatus);
+    botaoAtualizar.addEventListener('click', atualizarTela);
+
+    atualizarTela();
+  </script>
+</body>
+</html>
