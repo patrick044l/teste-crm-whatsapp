@@ -49,7 +49,8 @@ create table contacts (
   name text not null,
   phone text not null unique,
   status text default 'Novo',
-  created_at timestamptz default now()
+  created_at timestamptz default now(),
+  last_message_at timestamptz default now() -- hora da última mensagem do cliente
 );
 
 create table messages (
@@ -103,9 +104,10 @@ npm run dev
 - **Sem login:** o projeto não tem login, por isso deixei o RLS do Supabase desativado. Em produção, eu ativaria o RLS com políticas por usuário autenticado.
 - **Busca a cada 3 segundos:** é simples e atende bem a poucos usuários. Com muitos, eu trocaria pelo Realtime do Supabase, em que o banco avisa quando chega mensagem.
 - **Telefone só com números no banco:** as telas mostram `(44) 99999-9999`, mas o banco guarda `44999999999`, para o mesmo telefone não virar dois contatos.
+- **Ordem da lista:** só a mensagem do cliente faz o contato subir. A resposta do atendente não conta, para quem está esperando continuar à vista.
+- **Dados conferidos duas vezes:** a tela avisa na hora, e o back-end confere de novo, porque um pedido pode chegar sem passar pela tela.
 
 ## Próximos passos
 
-- Subir para o topo da lista quem escreveu por último
 - Trocar a busca a cada 3 segundos pelo Realtime do Supabase
 - Automação de status com n8n

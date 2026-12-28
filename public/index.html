@@ -126,7 +126,14 @@
         return;
       }
 
+      // Com DDD, telefone fixo tem 10 números e celular tem 11
+      if (telefone.length < 10) {
+        avisoErro.textContent = 'Digite o telefone completo, com DDD.';
+        return;
+      }
+
       avisoErro.textContent = '';
+      campoTexto.value = ''; // já libera o campo para a próxima mensagem
       botaoEnviar.disabled = true; // evita enviar duas vezes com clique repetido
 
       try {
@@ -141,9 +148,11 @@
 
         idContato = dados.contato.id;
         mostrarMensagem(dados.mensagem);
-        campoTexto.value = '';
       } catch (erro) {
-        avisoErro.textContent = `Não foi possível enviar: ${erro.message}`;
+        console.error(erro); // o motivo técnico fica no console, para quem programa
+        avisoErro.textContent = 'Não foi possível enviar. Tente de novo.';
+        // Devolve o texto que não foi enviado, junto com o que já foi digitado depois
+        campoTexto.value = `${texto} ${campoTexto.value}`.trim();
       }
 
       botaoEnviar.disabled = false;

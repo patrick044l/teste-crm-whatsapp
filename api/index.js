@@ -15,27 +15,43 @@ app.use(cors()); // permite chamadas vindas de outros endereços
 app.use(express.json()); // entende os dados enviados em JSON
 app.use(express.static('public')); // entrega as telas da pasta public
 
-// Mostra o erro no terminal e avisa quem fez o pedido
+// Mostra o motivo no terminal e manda um aviso simples para a tela
 function responderErro(res, erro) {
   console.error(erro.message);
-  return res.status(500).json({ erro: erro.message });
+  return res.status(500).json({ erro: 'Erro no servidor. Tente de novo.' });
+}
+
+// Pedido que chega com defeito, como uma mensagem grande demais (o Express exige os 4 parâmetros)
+function tratarPedidoComDefeito(erro, req, res, next) {
+  console.error(erro.message);
+  res.status(erro.status || 500).json({ erro: 'Não foi possível ler o pedido.' });
 }
 
 // Recebe a mensagem do simulador, como se viesse do WhatsApp
 async function receberMensagem(req, res) {
   // Os dados chegam com nomes em inglês e ganham nomes em português
-  const { phone, name: nome, message: texto } = req.body || {};
+  const { phone, name, message } = req.body || {};
   // Guarda só os números, para o mesmo telefone não virar dois contatos
   const telefone = String(phone || '').replace(/\D/g, '');
+  const nome = String(name || '').trim(); // tira os espaços sobrando
+  const texto = String(message || '').trim();
 
   if (!telefone || !nome || !texto) {
     return res.status(400).json({ erro: 'Envie phone, name e message' });
   }
 
-  // O telefone identifica o contato: se já existe, atualiza o nome; se não, cria
+  // Com DDD, telefone fixo tem 10 números e celular tem 11
+  if (telefone.length < 10) {
+    return res.status(400).json({ erro: 'Envie o telefone completo, com DDD' });
+  }
+
+  // Anota a hora desta mensagem, para o contato subir na lista do CRM
+  const horaDaMensagem = new Date().toISOString();
+
+  // O telefone identifica o contato: se já existe, atualiza o nome e a hora; se não, cria
   const { data: contato, error: erroContato } = await supabase
     .from('contacts')
-    .upsert({ phone: telefone, name: nome }, { onConflict: 'phone' })
+    .upsert({ phone: telefone, name: nome, last_message_at: horaDaMensagem }, { onConflict: 'phone' })
     .select()
     .single();
 
@@ -65,12 +81,12 @@ async function receberMensagem(req, res) {
   res.status(201).json({ contato, mensagem });
 }
 
-// Lista os contatos para o CRM, os mais novos primeiro
+// Lista os contatos para o CRM: quem escreveu por último aparece primeiro
 async function carregarContatos(req, res) {
   const { data: contatos, error } = await supabase
     .from('contacts')
     .select('*')
-    .order('created_at', { ascending: false });
+    .order('last_message_at', { ascending: false });
 
   if (error) return responderErro(res, error);
 
@@ -148,6 +164,7 @@ app.get('/api/contacts', carregarContatos);
 app.get('/api/messages/:contactId', carregarMensagens);
 app.post('/api/messages/:contactId', responderCliente);
 app.patch('/api/contacts/:contactId/status', atualizarStatus);
+app.use(tratarPedidoComDefeito); // fica por último, para pegar os erros das rotas acima
 
 // No seu computador, este trecho liga o servidor; na Vercel, quem liga é a própria Vercel
 if (require.main === module) {

@@ -58,7 +58,7 @@
     const campoResposta = document.getElementById('campoResposta');
     const avisoResposta = document.getElementById('avisoResposta');
 
-    let contatoAberto = null; // o contato que o atendente clicou
+    let idAberto = null; // id do contato que o atendente clicou
 
     // Chama o back-end e devolve os dados; se ele responder com erro, o erro aparece na tela
     async function chamarApi(url, opcoes) {
@@ -92,30 +92,50 @@
 
     // Uma linha da lista: nome, telefone e status
     function criarItemContato(contato) {
-      const destaque = contato.id === contatoAberto?.id ? 'bg-gray-100' : '';
-      const botao = criarElemento('button', `block w-full border-b border-gray-200 p-3 text-left ${destaque}`);
+      const nome = criarElemento('strong', 'block truncate', contato.name);
+      const telefone = criarElemento('span', 'block text-sm text-gray-500', formatarTelefone(contato.phone));
+      const status = criarElemento('span', 'text-xs font-medium text-[#008069]', contato.status);
+
+      const botao = criarElemento('button', 'block w-full border-b border-gray-200 p-3 text-left');
       botao.type = 'button';
-      botao.append(
-        criarElemento('strong', 'block truncate', contato.name),
-        criarElemento('span', 'block text-sm text-gray-500', formatarTelefone(contato.phone)),
-        criarElemento('span', 'text-xs font-medium text-[#008069]', contato.status),
-      );
-      botao.addEventListener('click', () => abrirContato(contato));
+      botao.append(nome, telefone, status);
+      botao.addEventListener('click', () => abrirContato(contato)); // ao clicar, abre a conversa
+
+      // Deixa cinza o contato que está aberto
+      if (contato.id === idAberto) {
+        botao.classList.add('bg-gray-100');
+      }
 
       const item = criarElemento('li', '');
-      item.appendChild(botao);
+      item.append(botao);
       return item;
     }
 
-    // Um balão: cliente à esquerda (branco), atendente à direita (verde)
+    // Mostra a data e a hora assim: 28/12, 18:50
+    function formatarHora(data) {
+      return new Date(data).toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    // Um balão da conversa: o texto e a hora
     function criarBalao(mensagem) {
-      const lado = mensagem.sender === 'cliente' ? 'bg-white' : 'ml-auto bg-[#d9fdd3]';
-      const balao = criarElemento('div', `w-fit max-w-[80%] rounded-lg px-3 py-2 shadow-sm ${lado}`);
-      const hora = new Date(mensagem.created_at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-      balao.append(
-        criarElemento('p', 'whitespace-pre-wrap break-words', mensagem.content),
-        criarElemento('span', 'block text-right text-xs text-gray-500', hora),
-      );
+      const texto = criarElemento('p', 'whitespace-pre-wrap break-words', mensagem.content);
+      const hora = criarElemento('span', 'block text-right text-xs text-gray-500', formatarHora(mensagem.created_at));
+
+      const balao = criarElemento('div', 'w-fit max-w-[80%] rounded-lg px-3 py-2 shadow-sm');
+      balao.append(texto, hora);
+
+      // Cliente à esquerda (branco), atendente à direita (verde)
+      if (mensagem.sender === 'cliente') {
+        balao.classList.add('bg-white');
+      } else {
+        balao.classList.add('ml-auto', 'bg-[#d9fdd3]');
+      }
+
       return balao;
     }
 
@@ -123,11 +143,14 @@
     async function carregarContatos() {
       try {
         const contatos = await chamarApi('/api/contacts');
-        listaContatos.replaceChildren(...contatos.map(criarItemContato));
 
-        // Mostra no seletor o status atual do contato aberto
-        const contatoAtual = contatos.find((contato) => contato.id === contatoAberto?.id);
-        if (contatoAtual) campoStatus.value = contatoAtual.status;
+        listaContatos.replaceChildren(); // esvazia a lista antes de montar de novo
+        for (const contato of contatos) {
+          listaContatos.append(criarItemContato(contato));
+
+          // Mostra no seletor o status atual do contato aberto
+          if (contato.id === idAberto) campoStatus.value = contato.status;
+        }
       } catch (erro) {
         mostrarErro(erro);
       }
@@ -135,45 +158,53 @@
 
     // Busca o histórico do contato aberto
     async function carregarMensagens() {
-      const idPedido = contatoAberto.id;
+      const idPedido = idAberto;
       try {
         const mensagens = await chamarApi(`/api/messages/${idPedido}`);
-        // Se o atendente já clicou em outro contato, ignora esta resposta
-        if (idPedido !== contatoAberto.id) return;
 
-        // Só redesenha a conversa quando chega mensagem nova
-        if (mensagens.length !== areaMensagens.children.length) {
-          areaMensagens.replaceChildren(...mensagens.map(criarBalao));
-          areaMensagens.scrollTop = areaMensagens.scrollHeight; // rola até a última mensagem
+        // Se o atendente já clicou em outro contato, ignora esta resposta
+        if (idPedido !== idAberto) return;
+
+        // Se não chegou mensagem nova, deixa a conversa como está
+        if (mensagens.length === areaMensagens.children.length) return;
+
+        areaMensagens.replaceChildren(); // esvazia a conversa antes de montar de novo
+        for (const mensagem of mensagens) {
+          areaMensagens.append(criarBalao(mensagem));
         }
+        areaMensagens.scrollTop = areaMensagens.scrollHeight; // rola até a última mensagem
       } catch (erro) {
         mostrarErro(erro);
       }
     }
 
+    // Busca tudo de novo: a lista e, se houver um contato aberto, a conversa dele
     function atualizarTela() {
       avisoErro.textContent = '';
       carregarContatos();
-      if (contatoAberto) carregarMensagens();
+      if (idAberto) carregarMensagens();
     }
 
     // Ao clicar em um contato, mostra o nome, o status e a conversa dele
     function abrirContato(contato) {
-      contatoAberto = contato;
+      idAberto = contato.id;
       tituloConversa.textContent = `${contato.name} · ${formatarTelefone(contato.phone)}`;
       campoStatus.value = contato.status;
+
+      // O status e o campo de resposta começam escondidos
       campoStatus.classList.remove('hidden');
       formularioResposta.classList.remove('hidden');
+
       campoResposta.value = ''; // apaga o rascunho, para não ir para a pessoa errada
       avisoResposta.textContent = '';
-      areaMensagens.replaceChildren();
+      areaMensagens.replaceChildren(); // tira a conversa do contato anterior
       atualizarTela();
     }
 
     // Salva o novo status e atualiza a lista
     async function mudarStatus() {
       try {
-        await chamarApi(`/api/contacts/${contatoAberto.id}/status`, {
+        await chamarApi(`/api/contacts/${idAberto}/status`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: campoStatus.value }),
@@ -195,7 +226,7 @@
       camposResposta.disabled = true; // trava o campo e o botão enquanto envia
 
       try {
-        await chamarApi(`/api/messages/${contatoAberto.id}`, {
+        await chamarApi(`/api/messages/${idAberto}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ message: texto }),
