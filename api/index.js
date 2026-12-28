@@ -11,6 +11,9 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY
 // Os únicos status que um contato pode ter
 const STATUS_PERMITIDOS = ['Novo', 'Em atendimento', 'Fechado'];
 
+// O "digitando..." some depois de 5 segundos (5000 milissegundos) sem o atendente digitar
+const TEMPO_DIGITANDO = 5000;
+
 app.use(cors()); // permite chamadas vindas de outros endereços
 app.use(express.json()); // entende os dados enviados em JSON
 app.use(express.static('public')); // entrega as telas da pasta public
@@ -85,12 +88,29 @@ async function receberMensagem(req, res) {
 async function carregarContatos(req, res) {
   const { data: contatos, error } = await supabase
     .from('contacts')
-    .select('*')
+    .select('*, nao_lidas:messages(count)') // traz junto quantas mensagens não foram lidas
+    .eq('nao_lidas.sender', 'cliente') // conta só as que o cliente enviou
+    .eq('nao_lidas.read', false)
     .order('last_message_at', { ascending: false });
 
   if (error) return responderErro(res, error);
 
   res.json(contatos);
+}
+
+// O simulador pergunta se este telefone já conversou antes: devolve o id do contato, ou null se é novo
+async function procurarPorTelefone(req, res) {
+  const telefone = req.params.phone.replace(/\D/g, ''); // só os números
+
+  const { data: contato, error } = await supabase
+    .from('contacts')
+    .select('id')
+    .eq('phone', telefone)
+    .maybeSingle();
+
+  if (error) return responderErro(res, error);
+
+  res.json({ idContato: contato ? contato.id : null });
 }
 
 // Busca a conversa de um contato, da mensagem mais antiga para a mais nova
@@ -125,6 +145,9 @@ async function responderCliente(req, res) {
 
   if (erroStatus) return responderErro(res, erroStatus);
 
+  // Vai enviar, então parou de digitar (se isto falhar, o aviso some sozinho em 5 segundos)
+  await supabase.from('contacts').update({ typing_at: null }).eq('id', contactId);
+
   // Salva a mensagem, marcando que quem enviou foi o atendente
   const { data: mensagem, error: erroMensagem } = await supabase
     .from('messages')
@@ -135,6 +158,48 @@ async function responderCliente(req, res) {
   if (erroMensagem) return responderErro(res, erroMensagem);
 
   res.status(201).json(mensagem);
+}
+
+// O atendente abriu a conversa: marca as mensagens do cliente como lidas
+async function marcarComoLidas(req, res) {
+  const { error } = await supabase
+    .from('messages')
+    .update({ read: true })
+    .eq('contact_id', req.params.contactId)
+    .eq('sender', 'cliente')
+    .eq('read', false);
+
+  if (error) return responderErro(res, error);
+
+  res.json({ ok: true });
+}
+
+// O CRM avisa que o atendente está digitando: guarda a hora
+async function avisarDigitando(req, res) {
+  const { error } = await supabase
+    .from('contacts')
+    .update({ typing_at: new Date().toISOString() })
+    .eq('id', req.params.contactId);
+
+  if (error) return responderErro(res, error);
+
+  res.json({ ok: true });
+}
+
+// O simulador pergunta se o atendente está digitando: olha se a hora guardada é recente
+async function verificarDigitando(req, res) {
+  const { data: contato, error } = await supabase
+    .from('contacts')
+    .select('typing_at')
+    .eq('id', req.params.contactId)
+    .maybeSingle();
+
+  if (error) return responderErro(res, error);
+  if (!contato) return res.status(404).json({ erro: 'Contato não encontrado' });
+
+  // Se nunca digitou, a hora está vazia e conta como muito antiga
+  const tempoSemDigitar = Date.now() - new Date(contato.typing_at).getTime();
+  res.json({ digitando: tempoSemDigitar < TEMPO_DIGITANDO });
 }
 
 // Muda o status de um contato
@@ -161,9 +226,13 @@ async function atualizarStatus(req, res) {
 // Rotas: cada endereço chama uma das funções acima
 app.post('/api/webhook/message', receberMensagem);
 app.get('/api/contacts', carregarContatos);
+app.get('/api/contacts/phone/:phone', procurarPorTelefone);
 app.get('/api/messages/:contactId', carregarMensagens);
 app.post('/api/messages/:contactId', responderCliente);
+app.patch('/api/messages/:contactId/read', marcarComoLidas);
 app.patch('/api/contacts/:contactId/status', atualizarStatus);
+app.get('/api/contacts/:contactId/typing', verificarDigitando);
+app.post('/api/contacts/:contactId/typing', avisarDigitando);
 app.use(tratarPedidoComDefeito); // fica por último, para pegar os erros das rotas acima
 
 // No seu computador, este trecho liga o servidor; na Vercel, quem liga é a própria Vercel

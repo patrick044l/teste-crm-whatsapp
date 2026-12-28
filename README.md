@@ -50,7 +50,8 @@ create table contacts (
   phone text not null unique,
   status text default 'Novo',
   created_at timestamptz default now(),
-  last_message_at timestamptz default now() -- hora da última mensagem do cliente
+  last_message_at timestamptz default now(), -- hora da última mensagem do cliente
+  typing_at timestamptz -- última vez que o atendente digitou para este contato
 );
 
 create table messages (
@@ -58,6 +59,7 @@ create table messages (
   contact_id uuid references contacts (id) on delete cascade,
   sender text not null, -- 'cliente' ou 'atendente'
   content text not null,
+  read boolean not null default false, -- o atendente já viu?
   created_at timestamptz default now()
 );
 
@@ -94,10 +96,14 @@ npm run dev
 | Método | Rota | O que faz |
 |---|---|---|
 | `POST` | `/api/webhook/message` | Recebe `phone`, `name` e `message` do cliente e salva |
-| `GET` | `/api/contacts` | Lista os contatos |
+| `GET` | `/api/contacts` | Lista os contatos e quantas mensagens de cada um não foram lidas |
+| `GET` | `/api/contacts/phone/:phone` | Diz se um telefone já conversou antes e devolve o id do contato |
 | `GET` | `/api/messages/:contactId` | Mostra o histórico de um contato |
 | `POST` | `/api/messages/:contactId` | Recebe `message` com a resposta do atendente e salva |
+| `PATCH` | `/api/messages/:contactId/read` | Marca as mensagens do cliente como lidas |
 | `PATCH` | `/api/contacts/:contactId/status` | Muda o status |
+| `POST` | `/api/contacts/:contactId/typing` | Avisa que o atendente está digitando |
+| `GET` | `/api/contacts/:contactId/typing` | Diz se o atendente está digitando agora |
 
 ## Decisões do MVP
 
@@ -105,6 +111,8 @@ npm run dev
 - **Busca a cada 3 segundos:** é simples e atende bem a poucos usuários. Com muitos, eu trocaria pelo Realtime do Supabase, em que o banco avisa quando chega mensagem.
 - **Telefone só com números no banco:** as telas mostram `(44) 99999-9999`, mas o banco guarda `44999999999`, para o mesmo telefone não virar dois contatos.
 - **Ordem da lista:** só a mensagem do cliente faz o contato subir. A resposta do atendente não conta, para quem está esperando continuar à vista.
+- **"Digitando..." guardado no banco:** na Vercel, a memória do servidor pode se perder entre um pedido e outro, então a hora da última digitação fica na tabela `contacts`.
+- **Áudio só visual:** o botão de microfone simula a gravação e salva um texto, como `🎤 Áudio (0:04)`. Nenhum som é gravado.
 - **Dados conferidos duas vezes:** a tela avisa na hora, e o back-end confere de novo, porque um pedido pode chegar sem passar pela tela.
 
 ## Próximos passos

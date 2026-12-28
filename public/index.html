@@ -3,53 +3,155 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
   <title>Simulador de WhatsApp</title>
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style type="text/tailwindcss">
+    /* As cores da tela: as mesmas do CRM */
+    @theme {
+      --color-fundo: #0e1512;
+      --color-painel: #18211d;
+      --color-cartao: #101814;
+      --color-borda: #2c3a34;
+      --color-texto: #e8efeb;
+      --color-apagado: #9db0a6;
+      --color-acao: #00a884;
+      --color-balao: #005c4b;
+      --color-erro: #fca5a5;
+      --color-lido: #53bdeb;
+    }
+
+    /* Estilos que se repetem */
+    .campo { @apply w-full rounded-lg border border-borda bg-cartao px-4 py-2 text-base placeholder:text-apagado; }
+    .botao { @apply cursor-pointer rounded-lg border border-borda px-3 py-1.5 text-sm transition-colors hover:bg-borda disabled:opacity-50; }
+    .botao-principal { @apply cursor-pointer rounded-lg bg-acao px-5 py-2 font-semibold text-fundo transition-colors hover:bg-acao/85 disabled:opacity-50; }
+
+    /* Mensagem nova: aparece subindo de leve */
+    @keyframes surgir { from { opacity: 0; transform: translateY(12px); } }
+    .mensagem-nova { animation: surgir 0.25s ease-out; }
+
+    /* Tracinhos: cinza quando foi enviada, azul quando o atendente leu */
+    .tracinhos { color: var(--color-apagado); transition: color 0.3s; }
+    .lida .tracinhos { color: var(--color-lido); }
+
+    /* Bolinha vermelha da gravação: fica piscando */
+    @keyframes piscar { 50% { opacity: 0.2; } }
+    .bolinha { animation: piscar 1s infinite; }
+
+    /* Quem pede menos movimento no aparelho não vê as animações */
+    @media (prefers-reduced-motion: reduce) {
+      .mensagem-nova, .bolinha { animation: none; }
+    }
+
+    /* Barra de rolagem discreta e contorno verde para quem navega pelo teclado */
+    html { scrollbar-color: var(--color-borda) transparent; }
+    :focus-visible { outline: 2px solid var(--color-acao); outline-offset: 2px; }
+  </style>
 </head>
-<body class="flex justify-center bg-gray-200">
+<body class="flex justify-center bg-fundo text-texto">
 
-  <main class="flex h-dvh w-full max-w-md flex-col bg-[#efeae2] shadow-lg">
-
-    <!-- Topo: dados do cliente que está "usando o WhatsApp" -->
-    <header class="space-y-2 bg-[#075e54] p-4 text-white">
-      <h1 class="text-lg font-semibold">Simulador de WhatsApp</h1>
-      <div class="flex gap-2">
-        <input id="campoNome" type="text" placeholder="Nome e sobrenome" class="w-1/2 rounded bg-white px-3 py-2 text-sm text-gray-900">
-        <input id="campoTelefone" type="tel" placeholder="Telefone com DDD" class="w-1/2 rounded bg-white px-3 py-2 text-sm text-gray-900">
+  <!-- Tela 1: quem é o cliente -->
+  <main id="telaPerfil" class="flex min-h-dvh w-full max-w-md flex-col justify-center p-4">
+    <form id="formularioPerfil" class="space-y-4 rounded-xl border border-borda bg-painel p-6">
+      <div>
+        <h1 class="text-xl font-semibold">Simulador de WhatsApp</h1>
+        <p class="mt-1 text-sm text-apagado">Crie o perfil do cliente para abrir a conversa.</p>
       </div>
-    </header>
 
-    <!-- Meio: os balões da conversa -->
-    <section id="areaMensagens" class="flex-1 space-y-2 overflow-y-auto p-4"></section>
+      <label class="block space-y-1 text-sm">
+        <span class="block">Nome e sobrenome</span>
+        <input id="campoNome" type="text" autocomplete="off" class="campo">
+      </label>
+      <label class="block space-y-1 text-sm">
+        <span class="block">Telefone com DDD</span>
+        <input id="campoTelefone" type="tel" autocomplete="off" class="campo">
+      </label>
 
-    <p id="avisoErro" role="alert" class="px-4 py-1 text-sm text-red-700"></p>
-
-    <!-- Rodapé: escrever e enviar -->
-    <form id="formularioMensagem" class="flex gap-2 bg-gray-100 p-3">
-      <input id="campoTexto" type="text" placeholder="Mensagem" autocomplete="off" class="min-w-0 flex-1 rounded-full bg-white px-4 py-2">
-      <button id="botaoEnviar" type="submit" class="rounded-full bg-[#008069] px-5 py-2 font-medium text-white disabled:opacity-50">Enviar</button>
+      <p id="avisoPerfil" role="alert" class="text-sm text-erro"></p>
+      <button type="submit" class="botao-principal w-full">Começar conversa</button>
     </form>
   </main>
 
+  <!-- Tela 2: só a conversa (começa escondida e aparece depois do perfil) -->
+  <main id="telaConversa" hidden class="flex h-dvh w-full max-w-md flex-col border-x border-borda">
+
+    <!-- Topo: voltar e os dados do cliente -->
+    <header class="space-y-3 border-b border-borda bg-painel px-4 py-3">
+      <button id="botaoNovoPerfil" type="button" class="botao flex items-center gap-2">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
+        Criar Novo Perfil
+      </button>
+      <div>
+        <h2 id="nomeConversa" class="truncate font-semibold"></h2>
+        <p id="telefoneConversa" class="text-sm text-apagado tabular-nums"></p>
+      </div>
+    </header>
+
+    <!-- Meio: os balões e, por cima deles, o aviso de "digitando..." (some quando está vazio) -->
+    <div class="relative min-h-0 flex-1">
+      <section id="areaMensagens" class="h-full space-y-2 overflow-y-auto p-4 pt-12"></section>
+      <p id="avisoDigitando" role="status" class="absolute top-2 left-1/2 -translate-x-1/2 rounded-full border border-borda bg-painel px-3 py-1 text-sm text-acao empty:hidden"></p>
+    </div>
+
+    <p id="avisoErro" role="alert" class="px-4 py-1 text-sm text-erro"></p>
+
+    <!-- Rodapé: escrever e enviar -->
+    <form id="formularioMensagem" class="flex gap-2 border-t border-borda bg-painel p-3">
+      <input id="campoTexto" type="text" placeholder="Mensagem" aria-label="Mensagem" autocomplete="off" class="campo min-w-0 flex-1">
+      <button id="botaoMicrofone" type="button" aria-label="Gravar áudio" title="Gravar áudio" class="cursor-pointer rounded-lg px-2 text-xl transition-colors hover:bg-borda">🎤</button>
+      <button id="botaoEnviar" type="submit" class="botao-principal">Enviar</button>
+    </form>
+
+    <!-- Gravação de áudio: fica no lugar do rodapé enquanto "grava" -->
+    <div id="barraGravacao" hidden class="flex items-center gap-3 border-t border-borda bg-painel p-3">
+      <button id="botaoCancelarAudio" type="button" aria-label="Cancelar áudio" title="Cancelar áudio" class="cursor-pointer rounded-lg px-2 py-1 text-xl transition-colors hover:bg-borda disabled:opacity-50">🗑️</button>
+      <span class="bolinha size-3 rounded-full bg-red-500"></span>
+      <span id="tempoGravacao" class="flex-1 tabular-nums">0:00</span>
+      <button id="botaoEnviarAudio" type="button" aria-label="Enviar áudio" title="Enviar áudio" class="botao-principal">➤</button>
+    </div>
+  </main>
+
   <script>
-    // Partes da tela que o código usa
-    const formulario = document.getElementById('formularioMensagem');
+    // Tela 1: perfil do cliente
+    const telaPerfil = document.getElementById('telaPerfil');
+    const formularioPerfil = document.getElementById('formularioPerfil');
     const campoNome = document.getElementById('campoNome');
     const campoTelefone = document.getElementById('campoTelefone');
-    const campoTexto = document.getElementById('campoTexto');
-    const botaoEnviar = document.getElementById('botaoEnviar');
+    const avisoPerfil = document.getElementById('avisoPerfil');
+
+    // Tela 2: conversa
+    const telaConversa = document.getElementById('telaConversa');
+    const botaoNovoPerfil = document.getElementById('botaoNovoPerfil');
+    const nomeConversa = document.getElementById('nomeConversa');
+    const telefoneConversa = document.getElementById('telefoneConversa');
     const areaMensagens = document.getElementById('areaMensagens');
+    const avisoDigitando = document.getElementById('avisoDigitando');
     const avisoErro = document.getElementById('avisoErro');
+    const formularioMensagem = document.getElementById('formularioMensagem');
+    const campoTexto = document.getElementById('campoTexto');
+    const botaoMicrofone = document.getElementById('botaoMicrofone');
+    const botaoEnviar = document.getElementById('botaoEnviar');
 
-    let idContato = null; // o back-end informa quando a primeira mensagem é enviada
+    // Gravação de áudio
+    const barraGravacao = document.getElementById('barraGravacao');
+    const tempoGravacao = document.getElementById('tempoGravacao');
+    const botaoCancelarAudio = document.getElementById('botaoCancelarAudio');
+    const botaoEnviarAudio = document.getElementById('botaoEnviarAudio');
 
-    // Desenha um balão: o que o cliente escreveu à direita (verde), a resposta à esquerda (branco)
-    function mostrarMensagem(mensagem) {
+    const AVISO_FALHA = 'Não foi possível enviar. Tente de novo.';
+
+    let idContato = null; // o back-end informa; continua null se o cliente nunca mandou mensagem
+    let segundos = 0; // duração do áudio que está sendo "gravado"
+    let cronometro = null; // o relógio que soma 1 segundo de cada vez
+
+    // Cria um balão: o que o cliente escreveu à direita (verde), a resposta à esquerda (cinza)
+    function criarBalao(mensagem) {
       const ehDoCliente = mensagem.sender === 'cliente';
-      const lado = ehDoCliente ? 'ml-auto bg-[#d9fdd3]' : 'bg-white';
+      const lado = ehDoCliente ? 'ml-auto bg-balao' : 'bg-borda';
 
       const balao = document.createElement('div');
-      balao.className = `w-fit max-w-[80%] rounded-lg px-3 py-2 shadow-sm ${lado}`;
+      balao.id = mensagem.id; // serve para achar este balão depois
+      balao.className = `mensagem-nova w-fit max-w-[80%] rounded-lg px-3 py-2 ${lado}`;
 
       const texto = document.createElement('p');
       texto.className = 'whitespace-pre-wrap break-words';
@@ -57,41 +159,73 @@
       texto.textContent = mensagem.content;
 
       const hora = document.createElement('span');
-      hora.className = 'block text-right text-xs text-gray-500';
+      hora.className = 'block text-right text-xs text-texto/80';
       hora.textContent = new Date(mensagem.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-      if (ehDoCliente) hora.textContent += ' ✓'; // o ✓ só aparece no que o cliente enviou
+
+      // Os tracinhos só aparecem no que o cliente enviou
+      if (ehDoCliente) {
+        const tracinhos = document.createElement('span');
+        tracinhos.className = 'tracinhos ml-1';
+        tracinhos.textContent = '✓✓';
+        hora.append(tracinhos);
+      }
 
       balao.append(texto, hora);
-      areaMensagens.appendChild(balao);
-      areaMensagens.scrollTop = areaMensagens.scrollHeight; // rola até a última mensagem
+      return balao;
     }
 
-    // Busca a conversa, para mostrar as respostas do atendente
-    async function carregarConversa() {
-      if (!idContato) return; // ainda não enviou nenhuma mensagem
+    // Coloca a mensagem na posição certa; se ela já está na tela, só confere se foi lida
+    function mostrarMensagem(mensagem, posicao) {
+      let balao = document.getElementById(mensagem.id);
 
+      if (!balao) {
+        balao = criarBalao(mensagem);
+        areaMensagens.insertBefore(balao, areaMensagens.children[posicao]);
+        areaMensagens.scrollTop = areaMensagens.scrollHeight; // rola até a última mensagem
+      }
+
+      if (mensagem.read) balao.classList.add('lida'); // os tracinhos ficam azuis
+    }
+
+    // Busca a conversa, para mostrar as respostas do atendente e o que ele já leu
+    async function carregarConversa() {
       const idPedido = idContato;
       try {
         const resposta = await fetch(`/api/messages/${idPedido}`);
         if (!resposta.ok) return;
         const mensagens = await resposta.json();
 
-        // Se trocou de telefone enquanto buscava, ignora esta resposta
+        // Se trocou de perfil enquanto buscava, ignora esta resposta
         if (idPedido !== idContato) return;
 
-        // Só redesenha quando chega mensagem nova
-        if (mensagens.length <= areaMensagens.children.length) return;
-        areaMensagens.replaceChildren();
-        mensagens.forEach(mostrarMensagem);
+        mensagens.forEach(mostrarMensagem); // o forEach entrega a mensagem e a posição dela
       } catch (erro) {
         console.error(erro); // sem conexão: tenta de novo em 3 segundos
       }
     }
 
-    // Outro telefone é outra pessoa: a conversa na tela recomeça
-    function recomecarConversa() {
-      idContato = null;
-      areaMensagens.replaceChildren();
+    // Pergunta se o atendente está digitando e mostra o aviso no alto da conversa
+    async function verificarDigitando() {
+      const idPedido = idContato;
+      let digitando = false;
+      try {
+        const resposta = await fetch(`/api/contacts/${idPedido}/typing`);
+        const dados = await resposta.json();
+        digitando = dados.digitando;
+      } catch (erro) {
+        console.error(erro);
+      }
+
+      if (idPedido !== idContato) return; // trocou de perfil enquanto buscava
+      avisoDigitando.textContent = digitando ? 'digitando...' : '';
+    }
+
+    // Busca as novidades desta conversa
+    function atualizarTela() {
+      if (!idContato) return; // o cliente ainda não mandou nenhuma mensagem
+
+      carregarConversa();
+      verificarDigitando();
     }
 
     // Deixa o telefone no formato (44) 99999-9999 enquanto a pessoa digita
@@ -112,66 +246,205 @@
       campoTelefone.value = telefone;
     }
 
-    // Envia a mensagem para o back-end, como o WhatsApp faria
-    async function enviarMensagem(evento) {
-      evento.preventDefault(); // não deixa a página recarregar
-
+    // Confere os dados do perfil; se faltar algo, avisa e devolve false
+    function dadosEstaoCertos() {
       const nome = campoNome.value.trim();
-      // Guarda só os números, para o mesmo telefone não virar dois contatos
-      const telefone = campoTelefone.value.replace(/\D/g, '');
-      const texto = campoTexto.value.trim();
+      const telefone = campoTelefone.value.replace(/\D/g, ''); // só os números
+      let aviso = '';
 
-      if (!nome || !telefone || !texto) {
-        avisoErro.textContent = 'Preencha nome, telefone e mensagem.';
-        return;
+      if (!nome || !telefone) {
+        aviso = 'Preencha nome e telefone.';
+      } else if (!nome.includes(' ')) {
+        // Dois clientes podem ter o mesmo nome, por isso pede também o sobrenome
+        aviso = 'Digite seu nome e sobrenome.';
+      } else if (telefone.length < 10) {
+        // Com DDD, telefone fixo tem 10 números e celular tem 11
+        aviso = 'Digite o telefone completo, com DDD.';
       }
 
-      // Dois clientes podem ter o mesmo nome, por isso pede também o sobrenome
-      if (!nome.includes(' ')) {
-        avisoErro.textContent = 'Digite seu nome e sobrenome.';
-        return;
-      }
+      avisoPerfil.textContent = aviso;
+      return aviso === '';
+    }
 
-      // Com DDD, telefone fixo tem 10 números e celular tem 11
-      if (telefone.length < 10) {
-        avisoErro.textContent = 'Digite o telefone completo, com DDD.';
-        return;
-      }
+    // Trava os botões enquanto envia, para um clique repetido não mandar duas vezes
+    function travarBotoes(travar) {
+      const botoes = [botaoNovoPerfil, botaoEnviar, botaoEnviarAudio, botaoCancelarAudio];
+      for (const botao of botoes) botao.disabled = travar;
+    }
 
+    // Envia um texto para o back-end, como o WhatsApp faria; devolve true se deu certo
+    async function enviarTexto(texto) {
+      let enviou = false;
       avisoErro.textContent = '';
-      campoTexto.value = ''; // já libera o campo para a próxima mensagem
-      botaoEnviar.disabled = true; // evita enviar duas vezes com clique repetido
+      travarBotoes(true);
 
       try {
         const resposta = await fetch('/api/webhook/message', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: telefone, name: nome, message: texto }),
+          body: JSON.stringify({
+            phone: campoTelefone.value.replace(/\D/g, ''), // só os números
+            name: campoNome.value.trim(),
+            message: texto,
+          }),
         });
         const dados = await resposta.json();
 
         if (!resposta.ok) throw new Error(dados.erro);
 
         idContato = dados.contato.id;
-        mostrarMensagem(dados.mensagem);
+        mostrarMensagem(dados.mensagem, areaMensagens.children.length); // no fim da conversa
+        enviou = true;
       } catch (erro) {
         console.error(erro); // o motivo técnico fica no console, para quem programa
-        avisoErro.textContent = 'Não foi possível enviar. Tente de novo.';
+      }
+
+      travarBotoes(false);
+      return enviou;
+    }
+
+    // Guarda o perfil no navegador, para ele não sumir quando a página é atualizada
+    function salvarPerfil() {
+      const perfil = { nome: campoNome.value.trim(), telefone: campoTelefone.value };
+      localStorage.setItem('perfilSimulador', JSON.stringify(perfil)); // o localStorage só guarda texto
+    }
+
+    // Quando a página abre: se tem um perfil guardado, volta direto para a conversa dele
+    function recuperarPerfil() {
+      const perfil = JSON.parse(localStorage.getItem('perfilSimulador')); // o texto volta a ser um objeto
+      if (!perfil) return; // não tem perfil guardado: fica na tela 1
+
+      campoNome.value = perfil.nome;
+      campoTelefone.value = perfil.telefone;
+      abrirConversa();
+    }
+
+    // Tela 1: se os dados estão certos, abre a conversa (ainda não envia nada)
+    function comecarConversa(evento) {
+      evento.preventDefault(); // não deixa a página recarregar
+      if (!dadosEstaoCertos()) return;
+
+      salvarPerfil();
+      abrirConversa();
+    }
+
+    // Troca a tela 1 pela tela 2 e busca o histórico
+    function abrirConversa() {
+      nomeConversa.textContent = campoNome.value.trim();
+      telefoneConversa.textContent = campoTelefone.value;
+      telaPerfil.hidden = true;
+      telaConversa.hidden = false;
+      campoTexto.focus(); // o cursor já fica pronto para escrever
+      procurarContato();
+    }
+
+    // Pergunta ao back-end se este telefone já conversou antes; se sim, traz o histórico
+    async function procurarContato() {
+      const telefone = campoTelefone.value;
+      try {
+        const resposta = await fetch(`/api/contacts/phone/${telefone.replace(/\D/g, '')}`); // só os números
+        const dados = await resposta.json();
+        if (!resposta.ok) throw new Error(dados.erro);
+
+        // Se trocou de perfil enquanto buscava, ignora esta resposta
+        if (telefone !== campoTelefone.value) return;
+
+        if (dados.idContato) idContato = dados.idContato;
+        atualizarTela();
+      } catch (erro) {
+        console.error(erro);
+        avisoErro.textContent = 'Não foi possível buscar o histórico. Atualize a página.';
+      }
+    }
+
+    // Volta para a tela 1 com tudo limpo (a conversa continua salva no banco)
+    function criarNovoPerfil() {
+      fecharGravacao();
+      localStorage.removeItem('perfilSimulador'); // esquece o perfil guardado
+      idContato = null;
+      areaMensagens.replaceChildren();
+      avisoDigitando.textContent = '';
+      avisoErro.textContent = '';
+      campoTexto.value = '';
+      formularioPerfil.reset(); // limpa nome e telefone
+
+      telaConversa.hidden = true;
+      telaPerfil.hidden = false;
+      campoNome.focus();
+    }
+
+    // Botão Enviar: manda o que o cliente escreveu
+    async function enviarMensagem(evento) {
+      evento.preventDefault(); // não deixa a página recarregar
+
+      const texto = campoTexto.value.trim();
+      if (!texto) return;
+
+      campoTexto.value = ''; // já libera o campo para a próxima mensagem
+      const enviou = await enviarTexto(texto);
+
+      if (!enviou) {
+        avisoErro.textContent = AVISO_FALHA;
         // Devolve o texto que não foi enviado, junto com o que já foi digitado depois
         campoTexto.value = `${texto} ${campoTexto.value}`.trim();
       }
-
-      botaoEnviar.disabled = false;
       campoTexto.focus();
     }
 
-    formulario.addEventListener('submit', enviarMensagem);
+    // Mostra 4 segundos como 0:04
+    function formatarTempo(total) {
+      const minutos = Math.floor(total / 60);
+      const resto = String(total % 60).padStart(2, '0'); // completa com zero: 4 vira 04
+      return `${minutos}:${resto}`;
+    }
+
+    // Botão do microfone: mostra a barra e liga o cronômetro (é só visual, não grava som)
+    function comecarGravacao() {
+      segundos = 0;
+      tempoGravacao.textContent = formatarTempo(segundos);
+      formularioMensagem.hidden = true;
+      barraGravacao.hidden = false;
+
+      // Soma 1 a cada segundo (1000 milissegundos)
+      cronometro = setInterval(() => {
+        segundos++;
+        tempoGravacao.textContent = formatarTempo(segundos);
+      }, 1000);
+    }
+
+    // Desliga o cronômetro e volta para o campo de texto
+    function fecharGravacao() {
+      clearInterval(cronometro);
+      barraGravacao.hidden = true;
+      formularioMensagem.hidden = false;
+    }
+
+    // Envia o áudio como um texto, por exemplo: 🎤 Áudio (0:04)
+    async function enviarAudio() {
+      if (segundos === 0) return; // ainda não gravou nada
+
+      clearInterval(cronometro); // para de contar
+      const enviou = await enviarTexto(`🎤 Áudio (${formatarTempo(segundos)})`);
+
+      if (enviou) {
+        fecharGravacao();
+      } else {
+        avisoErro.textContent = AVISO_FALHA; // a barra fica aberta para tentar de novo
+      }
+    }
+
+    formularioPerfil.addEventListener('submit', comecarConversa);
     campoTelefone.addEventListener('input', formatarTelefone);
+    botaoNovoPerfil.addEventListener('click', criarNovoPerfil);
+    formularioMensagem.addEventListener('submit', enviarMensagem);
+    botaoMicrofone.addEventListener('click', comecarGravacao);
+    botaoCancelarAudio.addEventListener('click', fecharGravacao);
+    botaoEnviarAudio.addEventListener('click', enviarAudio);
 
-    campoTelefone.addEventListener('change', recomecarConversa);
+    recuperarPerfil();
 
-    // Procura respostas novas a cada 3 segundos
-    setInterval(carregarConversa, 3000);
+    // Procura novidades a cada 3 segundos
+    setInterval(atualizarTela, 3000);
   </script>
 </body>
 </html>
