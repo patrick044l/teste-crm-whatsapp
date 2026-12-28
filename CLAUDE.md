@@ -32,6 +32,7 @@ Desenvolvimento orientado por IA, **sem vibecoding**.
 | `phone` | text | obrigatório e único |
 | `status` | text | começa como `Novo` |
 | `created_at` | timestamptz | data de criação |
+| `last_message_at` | timestamptz | hora da última mensagem do cliente; ordena a lista do CRM |
 
 ### `messages`
 | Coluna | Tipo | Regra |

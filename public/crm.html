@@ -3,62 +3,144 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
   <title>CRM de atendimento</title>
   <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-</head>
-<body class="flex h-dvh flex-col bg-gray-100">
+  <style type="text/tailwindcss">
+    /* As cores da tela: mudou aqui, muda em todo lugar */
+    @theme {
+      --color-fundo: #0e1512;
+      --color-painel: #18211d;
+      --color-lista: #0d3b32;
+      --color-cartao: #101814;
+      --color-borda: #2c3a34;
+      --color-texto: #e8efeb;
+      --color-apagado: #9db0a6;
+      --color-acao: #00a884;
+      --color-balao: #005c4b;
+      --color-erro: #fca5a5;
 
-  <header class="flex items-center justify-between bg-[#075e54] p-4 text-white">
+      /* Uma cor para cada status */
+      --color-novo: #38bdf8;
+      --color-atendimento: #fbbf24;
+      --color-fechado: #a78bfa;
+    }
+
+    /* Estilos que se repetem */
+    .coluna { @apply flex flex-col rounded-lg border-t-3 bg-painel p-3 md:min-h-0; }
+    .total { @apply rounded-full bg-fundo px-2 py-0.5 text-xs text-apagado tabular-nums; }
+    .botao { @apply cursor-pointer rounded-lg border border-borda px-3 py-1.5 text-sm transition-colors hover:bg-borda; }
+
+    /* Barra de rolagem discreta */
+    html { scrollbar-color: var(--color-borda) transparent; }
+
+    /* Contorno verde para quem navega pelo teclado */
+    :focus-visible { outline: 2px solid var(--color-acao); outline-offset: 2px; }
+  </style>
+</head>
+<body class="flex h-dvh flex-col bg-fundo text-texto">
+
+  <header class="flex items-center justify-between border-b border-borda px-4 py-3">
     <h1 class="text-lg font-semibold">CRM de atendimento</h1>
-    <button id="botaoAtualizar" type="button" class="rounded bg-white/20 px-3 py-1 text-sm">Atualizar</button>
+    <button id="botaoAtualizar" type="button" class="botao">Atualizar</button>
   </header>
 
-  <p id="avisoErro" role="alert" class="px-4 text-sm text-red-700"></p>
+  <p id="avisoErro" role="alert" class="px-4 text-sm text-erro"></p>
 
   <main class="flex min-h-0 flex-1">
 
-    <!-- Esquerda: quem já mandou mensagem -->
-    <aside class="w-2/5 max-w-xs overflow-y-auto border-r border-gray-300 bg-white">
-      <ul id="listaContatos"></ul>
+    <!-- Esquerda: todos os contatos (no celular aparecem só as colunas) -->
+    <aside class="hidden w-60 shrink-0 flex-col border-r border-borda bg-lista p-4 md:flex lg:w-72">
+      <div class="mb-3 flex items-center justify-between">
+        <h2 class="font-semibold">Contatos</h2>
+        <span id="totalContatos" class="total"></span>
+      </div>
+      <ul id="listaContatos" class="space-y-2 overflow-y-auto"></ul>
     </aside>
 
-    <!-- Direita: a conversa do contato escolhido -->
-    <section class="flex min-w-0 flex-1 flex-col bg-[#efeae2]">
-      <div class="flex flex-wrap items-center justify-between gap-2 bg-gray-200 p-3">
-        <h2 id="tituloConversa" class="font-medium">Escolha um contato</h2>
-        <select id="campoStatus" aria-label="Status do contato" class="hidden rounded bg-white px-2 py-1 text-sm">
-          <option>Novo</option>
-          <option>Em atendimento</option>
-          <option>Fechado</option>
-        </select>
-      </div>
-      <div id="areaMensagens" class="flex-1 space-y-2 overflow-y-auto p-4"></div>
+    <!-- Direita: o quadro, com uma coluna para cada status -->
+    <div class="grid min-w-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto p-4 md:grid-cols-3 md:content-stretch">
+      <section class="coluna border-novo">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="font-semibold">Novo</h2>
+          <span id="totalNovo" class="total"></span>
+        </div>
+        <ul id="listaNovo" class="space-y-2 overflow-y-auto"></ul>
+      </section>
 
-      <!-- Rodapé: responder o cliente (só aparece com um contato aberto) -->
-      <form id="formularioResposta" class="hidden bg-gray-100 p-3">
-        <p id="avisoResposta" role="alert" class="text-sm text-red-700"></p>
-        <fieldset id="camposResposta" class="flex min-w-0 gap-2">
-          <input id="campoResposta" type="text" placeholder="Escreva sua resposta" autocomplete="off" class="min-w-0 flex-1 rounded-full bg-white px-4 py-2">
-          <button type="submit" class="rounded-full bg-[#008069] px-5 py-2 font-medium text-white disabled:opacity-50">Enviar</button>
-        </fieldset>
-      </form>
-    </section>
+      <section class="coluna border-atendimento">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="font-semibold">Em atendimento</h2>
+          <span id="totalAtendimento" class="total"></span>
+        </div>
+        <ul id="listaAtendimento" class="space-y-2 overflow-y-auto"></ul>
+      </section>
+
+      <section class="coluna border-fechado">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="font-semibold">Fechado</h2>
+          <span id="totalFechado" class="total"></span>
+        </div>
+        <ul id="listaFechado" class="space-y-2 overflow-y-auto"></ul>
+      </section>
+    </div>
   </main>
+
+  <!-- A conversa: uma janela que abre na frente e escurece o fundo -->
+  <!-- closedby="any" deixa sair com Esc ou clicando fora da janela -->
+  <dialog id="janelaConversa" closedby="any" aria-labelledby="nomeConversa" class="m-auto h-dvh max-h-dvh w-full max-w-none flex-col overflow-hidden bg-fundo text-texto backdrop:bg-black/70 open:flex md:h-[85dvh] md:max-w-2xl md:rounded-xl md:border md:border-borda">
+    <div class="flex items-center gap-3 border-b border-borda bg-painel px-4 py-3">
+      <div class="min-w-0 flex-1">
+        <h2 id="nomeConversa" class="truncate font-semibold"></h2>
+        <p id="telefoneConversa" class="text-sm text-apagado tabular-nums"></p>
+      </div>
+      <select id="campoStatus" aria-label="Status do contato" class="cursor-pointer rounded-lg border border-borda bg-cartao px-3 py-1.5 text-sm">
+        <option>Novo</option>
+        <option>Em atendimento</option>
+        <option>Fechado</option>
+      </select>
+      <button id="botaoSair" type="button" aria-label="Sair da conversa" title="Sair da conversa" class="cursor-pointer rounded-lg p-2 text-apagado transition-colors hover:bg-borda hover:text-texto">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+
+    <div id="areaMensagens" class="flex-1 space-y-2 overflow-y-auto p-4"></div>
+
+    <form id="formularioResposta" class="border-t border-borda bg-painel p-3">
+      <p id="avisoConversa" role="alert" class="text-sm text-erro"></p>
+      <fieldset id="camposResposta" class="flex min-w-0 gap-2">
+        <input id="campoResposta" type="text" placeholder="Escreva sua resposta" aria-label="Resposta" autocomplete="off" autofocus class="min-w-0 flex-1 rounded-lg border border-borda bg-cartao px-4 py-2 placeholder:text-apagado">
+        <button type="submit" class="cursor-pointer rounded-lg bg-acao px-5 py-2 font-semibold text-fundo transition-colors hover:bg-acao/85 disabled:opacity-50">Enviar</button>
+      </fieldset>
+    </form>
+  </dialog>
 
   <script>
     // Partes da tela que o código usa
     const listaContatos = document.getElementById('listaContatos');
-    const tituloConversa = document.getElementById('tituloConversa');
+    const totalContatos = document.getElementById('totalContatos');
+    const janelaConversa = document.getElementById('janelaConversa');
+    const nomeConversa = document.getElementById('nomeConversa');
+    const telefoneConversa = document.getElementById('telefoneConversa');
     const campoStatus = document.getElementById('campoStatus');
     const areaMensagens = document.getElementById('areaMensagens');
     const botaoAtualizar = document.getElementById('botaoAtualizar');
+    const botaoSair = document.getElementById('botaoSair');
     const avisoErro = document.getElementById('avisoErro');
     const formularioResposta = document.getElementById('formularioResposta');
     const camposResposta = document.getElementById('camposResposta');
     const campoResposta = document.getElementById('campoResposta');
-    const avisoResposta = document.getElementById('avisoResposta');
+    const avisoConversa = document.getElementById('avisoConversa');
 
-    let idAberto = null; // id do contato que o atendente clicou
+    // A cor do texto de cada status
+    const CORES_DO_STATUS = {
+      'Novo': 'text-novo',
+      'Em atendimento': 'text-atendimento',
+      'Fechado': 'text-fechado',
+    };
+
+    let contatos = null; // os contatos que vieram do banco (null: ainda não carregou)
+    let idAberto = null; // id do contato aberto na janela (null: nenhum)
 
     // Chama o back-end e devolve os dados; se ele responder com erro, o erro aparece na tela
     async function chamarApi(url, opcoes) {
@@ -90,27 +172,6 @@
       return `(${ddd}) ${comeco}-${final}`;
     }
 
-    // Uma linha da lista: nome, telefone e status
-    function criarItemContato(contato) {
-      const nome = criarElemento('strong', 'block truncate', contato.name);
-      const telefone = criarElemento('span', 'block text-sm text-gray-500', formatarTelefone(contato.phone));
-      const status = criarElemento('span', 'text-xs font-medium text-[#008069]', contato.status);
-
-      const botao = criarElemento('button', 'block w-full border-b border-gray-200 p-3 text-left');
-      botao.type = 'button';
-      botao.append(nome, telefone, status);
-      botao.addEventListener('click', () => abrirContato(contato)); // ao clicar, abre a conversa
-
-      // Deixa cinza o contato que está aberto
-      if (contato.id === idAberto) {
-        botao.classList.add('bg-gray-100');
-      }
-
-      const item = criarElemento('li', '');
-      item.append(botao);
-      return item;
-    }
-
     // Mostra a data e a hora assim: 28/12, 18:50
     function formatarHora(data) {
       return new Date(data).toLocaleString('pt-BR', {
@@ -121,39 +182,97 @@
       });
     }
 
-    // Um balão da conversa: o texto e a hora
-    function criarBalao(mensagem) {
-      const texto = criarElemento('p', 'whitespace-pre-wrap break-words', mensagem.content);
-      const hora = criarElemento('span', 'block text-right text-xs text-gray-500', formatarHora(mensagem.created_at));
+    // O cartão de um contato: nome, telefone e hora da última mensagem
+    function criarCartao(contato) {
+      const nome = criarElemento('strong', 'block break-words font-semibold', contato.name);
+      const telefone = criarElemento('span', 'block text-sm text-apagado tabular-nums', formatarTelefone(contato.phone));
+      const hora = criarElemento('span', 'block text-xs text-apagado', `Última mensagem: ${formatarHora(contato.last_message_at)}`);
 
-      const balao = criarElemento('div', 'w-fit max-w-[80%] rounded-lg px-3 py-2 shadow-sm');
-      balao.append(texto, hora);
-
-      // Cliente à esquerda (branco), atendente à direita (verde)
-      if (mensagem.sender === 'cliente') {
-        balao.classList.add('bg-white');
-      } else {
-        balao.classList.add('ml-auto', 'bg-[#d9fdd3]');
-      }
-
-      return balao;
+      const cartao = criarElemento('button', 'block w-full cursor-pointer space-y-1 rounded-lg border border-borda bg-cartao p-3 text-left transition-colors hover:border-apagado');
+      cartao.type = 'button';
+      cartao.append(nome, telefone, hora);
+      cartao.addEventListener('click', () => abrirContato(contato)); // ao clicar, abre a conversa
+      return cartao;
     }
 
-    // Busca os contatos e monta a lista da esquerda
+    // Monta uma coluna do quadro só com os contatos daquele status
+    function montarColuna(status, idLista, idTotal) {
+      const lista = document.getElementById(idLista);
+      const total = document.getElementById(idTotal);
+      const contatosDaColuna = contatos.filter((contato) => contato.status === status);
+
+      total.textContent = contatosDaColuna.length;
+      lista.replaceChildren(); // esvazia a coluna antes de montar de novo
+
+      for (const contato of contatosDaColuna) {
+        const item = criarElemento('li', '');
+        item.append(criarCartao(contato));
+        lista.append(item);
+      }
+
+      if (contatosDaColuna.length === 0) {
+        lista.append(criarElemento('li', 'text-sm text-apagado', 'Nenhum contato aqui.'));
+      }
+    }
+
+    // Monta a lista da esquerda, com todos os contatos e o status de cada um
+    function montarLista() {
+      totalContatos.textContent = contatos.length;
+      listaContatos.replaceChildren();
+
+      for (const contato of contatos) {
+        const cartao = criarCartao(contato);
+        cartao.append(criarElemento('span', `text-xs font-medium ${CORES_DO_STATUS[contato.status]}`, contato.status));
+
+        const item = criarElemento('li', '');
+        item.append(cartao);
+        listaContatos.append(item);
+      }
+    }
+
+    // Coloca os contatos na lista e nas colunas
+    function mostrarContatos() {
+      montarLista();
+      montarColuna('Novo', 'listaNovo', 'totalNovo');
+      montarColuna('Em atendimento', 'listaAtendimento', 'totalAtendimento');
+      montarColuna('Fechado', 'listaFechado', 'totalFechado');
+
+      // Mostra no seletor o status atual do contato aberto
+      const contatoAberto = contatos.find((contato) => contato.id === idAberto);
+      if (contatoAberto) campoStatus.value = contatoAberto.status;
+    }
+
+    // Busca os contatos no back-end
     async function carregarContatos() {
       try {
-        const contatos = await chamarApi('/api/contacts');
+        const contatosNovos = await chamarApi('/api/contacts');
 
-        listaContatos.replaceChildren(); // esvazia a lista antes de montar de novo
-        for (const contato of contatos) {
-          listaContatos.append(criarItemContato(contato));
+        // Se nada mudou, deixa a tela como está
+        if (JSON.stringify(contatosNovos) === JSON.stringify(contatos)) return;
 
-          // Mostra no seletor o status atual do contato aberto
-          if (contato.id === idAberto) campoStatus.value = contato.status;
-        }
+        contatos = contatosNovos;
+        mostrarContatos();
       } catch (erro) {
         mostrarErro(erro);
       }
+    }
+
+    // Um balão da conversa: o texto e a hora
+    function criarBalao(mensagem) {
+      const texto = criarElemento('p', 'whitespace-pre-wrap break-words', mensagem.content);
+      const hora = criarElemento('span', 'block text-right text-xs opacity-80', formatarHora(mensagem.created_at));
+
+      const balao = criarElemento('div', 'w-fit max-w-[80%] rounded-lg px-3 py-2');
+      balao.append(texto, hora);
+
+      // Cliente à esquerda (cinza), atendente à direita (verde)
+      if (mensagem.sender === 'cliente') {
+        balao.classList.add('bg-borda');
+      } else {
+        balao.classList.add('ml-auto', 'bg-balao');
+      }
+
+      return balao;
     }
 
     // Busca o histórico do contato aberto
@@ -162,7 +281,7 @@
       try {
         const mensagens = await chamarApi(`/api/messages/${idPedido}`);
 
-        // Se o atendente já clicou em outro contato, ignora esta resposta
+        // Se o atendente já saiu ou clicou em outro contato, ignora esta resposta
         if (idPedido !== idAberto) return;
 
         // Se não chegou mensagem nova, deixa a conversa como está
@@ -175,34 +294,51 @@
         areaMensagens.scrollTop = areaMensagens.scrollHeight; // rola até a última mensagem
       } catch (erro) {
         mostrarErro(erro);
+
+        // A janela cobre o aviso do topo, então avisa também dentro dela
+        if (idPedido === idAberto && areaMensagens.children.length === 0) {
+          areaMensagens.textContent = 'Não foi possível carregar a conversa. Tentando de novo...';
+        }
       }
     }
 
-    // Busca tudo de novo: a lista e, se houver um contato aberto, a conversa dele
+    // Busca tudo de novo: os contatos e, se houver um aberto, a conversa dele
     function atualizarTela() {
       avisoErro.textContent = '';
       carregarContatos();
       if (idAberto) carregarMensagens();
     }
 
-    // Ao clicar em um contato, mostra o nome, o status e a conversa dele
+    // Limpa o que era do contato anterior, para a resposta não ir para a pessoa errada
+    function limparConversa() {
+      campoResposta.value = '';
+      avisoConversa.textContent = '';
+      areaMensagens.replaceChildren();
+    }
+
+    // Ao clicar em um contato, abre a janela com a conversa dele
     function abrirContato(contato) {
       idAberto = contato.id;
-      tituloConversa.textContent = `${contato.name} · ${formatarTelefone(contato.phone)}`;
+      nomeConversa.textContent = contato.name;
+      telefoneConversa.textContent = formatarTelefone(contato.phone);
       campoStatus.value = contato.status;
 
-      // O status e o campo de resposta começam escondidos
-      campoStatus.classList.remove('hidden');
-      formularioResposta.classList.remove('hidden');
-
-      campoResposta.value = ''; // apaga o rascunho, para não ir para a pessoa errada
-      avisoResposta.textContent = '';
-      areaMensagens.replaceChildren(); // tira a conversa do contato anterior
+      limparConversa();
+      janelaConversa.showModal(); // abre a janela na frente de tudo
       atualizarTela();
     }
 
-    // Salva o novo status e atualiza a lista
+    // Quando a janela fecha, nenhum contato fica aberto
+    function sairDoContato() {
+      if (janelaConversa.open) return; // outra conversa já foi aberta: não mexe nela
+
+      idAberto = null;
+      limparConversa();
+    }
+
+    // Salva o novo status e atualiza os contatos
     async function mudarStatus() {
+      avisoConversa.textContent = '';
       try {
         await chamarApi(`/api/contacts/${idAberto}/status`, {
           method: 'PATCH',
@@ -211,7 +347,8 @@
         });
         carregarContatos();
       } catch (erro) {
-        mostrarErro(erro);
+        avisoConversa.textContent = `Não foi possível mudar o status: ${erro.message}`;
+        mostrarContatos(); // volta o seletor para o status que está no banco
       }
     }
 
@@ -222,7 +359,7 @@
       const texto = campoResposta.value.trim();
       if (!texto) return;
 
-      avisoResposta.textContent = '';
+      avisoConversa.textContent = '';
       camposResposta.disabled = true; // trava o campo e o botão enquanto envia
 
       try {
@@ -234,7 +371,7 @@
         campoResposta.value = '';
         atualizarTela();
       } catch (erro) {
-        avisoResposta.textContent = `Não foi possível enviar: ${erro.message}`;
+        avisoConversa.textContent = `Não foi possível enviar: ${erro.message}`;
       }
 
       camposResposta.disabled = false;
@@ -243,6 +380,8 @@
 
     formularioResposta.addEventListener('submit', enviarResposta);
     campoStatus.addEventListener('change', mudarStatus);
+    botaoSair.addEventListener('click', () => janelaConversa.close());
+    janelaConversa.addEventListener('close', sairDoContato); // vale para o X, o Esc e o clique fora
     botaoAtualizar.addEventListener('click', atualizarTela);
 
     atualizarTela();

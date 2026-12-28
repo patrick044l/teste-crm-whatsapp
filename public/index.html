@@ -14,7 +14,7 @@
     <header class="space-y-2 bg-[#075e54] p-4 text-white">
       <h1 class="text-lg font-semibold">Simulador de WhatsApp</h1>
       <div class="flex gap-2">
-        <input id="campoNome" type="text" placeholder="Seu nome" class="w-1/2 rounded bg-white px-3 py-2 text-sm text-gray-900">
+        <input id="campoNome" type="text" placeholder="Nome e sobrenome" class="w-1/2 rounded bg-white px-3 py-2 text-sm text-gray-900">
         <input id="campoTelefone" type="tel" placeholder="Telefone com DDD" class="w-1/2 rounded bg-white px-3 py-2 text-sm text-gray-900">
       </div>
     </header>
@@ -123,6 +123,12 @@
 
       if (!nome || !telefone || !texto) {
         avisoErro.textContent = 'Preencha nome, telefone e mensagem.';
+        return;
+      }
+
+      // Dois clientes podem ter o mesmo nome, por isso pede também o sobrenome
+      if (!nome.includes(' ')) {
+        avisoErro.textContent = 'Digite seu nome e sobrenome.';
         return;
       }
 
