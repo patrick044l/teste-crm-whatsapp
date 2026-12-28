@@ -24,7 +24,9 @@ function responderErro(res, erro) {
 // Recebe a mensagem do simulador, como se viesse do WhatsApp
 async function receberMensagem(req, res) {
   // Os dados chegam com nomes em inglês e ganham nomes em português
-  const { phone: telefone, name: nome, message: texto } = req.body || {};
+  const { phone, name: nome, message: texto } = req.body || {};
+  // Guarda só os números, para o mesmo telefone não virar dois contatos
+  const telefone = String(phone || '').replace(/\D/g, '');
 
   if (!telefone || !nome || !texto) {
     return res.status(400).json({ erro: 'Envie phone, name e message' });
@@ -38,6 +40,18 @@ async function receberMensagem(req, res) {
     .single();
 
   if (erroContato) return responderErro(res, erroContato);
+
+  // Cliente fechado que escreve de novo volta para "Em atendimento"
+  if (contato.status === 'Fechado') {
+    const { error: erroStatus } = await supabase
+      .from('contacts')
+      .update({ status: 'Em atendimento' })
+      .eq('id', contato.id);
+
+    if (erroStatus) return responderErro(res, erroStatus);
+
+    contato.status = 'Em atendimento';
+  }
 
   // Salva a mensagem ligada ao contato, marcando que quem enviou foi o cliente
   const { data: mensagem, error: erroMensagem } = await supabase
@@ -76,6 +90,37 @@ async function carregarMensagens(req, res) {
   res.json(mensagens);
 }
 
+// Salva a resposta que o atendente escreveu no CRM
+async function responderCliente(req, res) {
+  const { contactId } = req.params;
+  const { message } = req.body || {};
+  const texto = String(message || '').trim(); // tira os espaços sobrando
+
+  if (!texto) {
+    return res.status(400).json({ erro: 'Escreva uma mensagem' });
+  }
+
+  // Cliente novo que recebe resposta passa para "Em atendimento"
+  const { error: erroStatus } = await supabase
+    .from('contacts')
+    .update({ status: 'Em atendimento' })
+    .eq('id', contactId)
+    .eq('status', 'Novo');
+
+  if (erroStatus) return responderErro(res, erroStatus);
+
+  // Salva a mensagem, marcando que quem enviou foi o atendente
+  const { data: mensagem, error: erroMensagem } = await supabase
+    .from('messages')
+    .insert({ contact_id: contactId, sender: 'atendente', content: texto })
+    .select()
+    .single();
+
+  if (erroMensagem) return responderErro(res, erroMensagem);
+
+  res.status(201).json(mensagem);
+}
+
 // Muda o status de um contato
 async function atualizarStatus(req, res) {
   const { status } = req.body || {};
@@ -101,6 +146,7 @@ async function atualizarStatus(req, res) {
 app.post('/api/webhook/message', receberMensagem);
 app.get('/api/contacts', carregarContatos);
 app.get('/api/messages/:contactId', carregarMensagens);
+app.post('/api/messages/:contactId', responderCliente);
 app.patch('/api/contacts/:contactId/status', atualizarStatus);
 
 // No seu computador, este trecho liga o servidor; na Vercel, quem liga é a própria Vercel

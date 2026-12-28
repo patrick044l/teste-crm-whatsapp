@@ -2,14 +2,27 @@
 
 Um ambiente simples de mensageria, com duas telas:
 
-- **Simulador de WhatsApp** (`/`): o cliente informa nome e telefone e envia mensagens.
-- **CRM** (`/crm.html`): o atendente vê os contatos, abre o histórico da conversa e muda o status (`Novo`, `Em atendimento`, `Fechado`).
+- **Simulador de WhatsApp** (`/`): o cliente informa nome e telefone, envia mensagens e vê as respostas.
+- **CRM** (`/crm.html`): o atendente vê os contatos, abre o histórico da conversa, responde e muda o status (`Novo`, `Em atendimento`, `Fechado`).
 
-O simulador envia cada mensagem para o back-end, como faria uma integração com o WhatsApp, e o back-end salva no banco.
+O simulador envia cada mensagem para o back-end, como faria uma integração com o WhatsApp, e o back-end salva no banco. A resposta do atendente faz o caminho contrário.
 
 ```
-Simulador  →  Back-end (webhook)  →  Supabase  →  Back-end  →  CRM
+Simulador  ⇄  Back-end  ⇄  CRM
+                 ⇅
+             Supabase
 ```
+
+As duas telas buscam novidades a cada 3 segundos, sem precisar de F5.
+
+### Regras de status
+
+| O que acontece | Status do contato |
+|---|---|
+| Cliente escreve pela primeira vez | `Novo` |
+| Atendente responde um contato `Novo` | `Em atendimento` |
+| Atendente encerra e marca no CRM | `Fechado` |
+| Cliente `Fechado` escreve de novo | `Em atendimento` |
 
 ## Por que escolhi essa stack
 
@@ -41,11 +54,14 @@ create table contacts (
 
 create table messages (
   id uuid primary key default gen_random_uuid(),
-  contact_id uuid references contacts (id),
-  sender text not null,
+  contact_id uuid references contacts (id) on delete cascade,
+  sender text not null, -- 'cliente' ou 'atendente'
   content text not null,
   created_at timestamptz default now()
 );
+
+-- deixa rápida a busca do histórico de um contato
+create index messages_contact_id_created_at_idx on messages (contact_id, created_at);
 
 -- permite que o back-end leia e grave nas tabelas
 grant select, insert, update, delete on contacts, messages to service_role;
@@ -76,17 +92,20 @@ npm run dev
 
 | Método | Rota | O que faz |
 |---|---|---|
-| `POST` | `/api/webhook/message` | Recebe `phone`, `name` e `message` e salva |
+| `POST` | `/api/webhook/message` | Recebe `phone`, `name` e `message` do cliente e salva |
 | `GET` | `/api/contacts` | Lista os contatos |
 | `GET` | `/api/messages/:contactId` | Mostra o histórico de um contato |
+| `POST` | `/api/messages/:contactId` | Recebe `message` com a resposta do atendente e salva |
 | `PATCH` | `/api/contacts/:contactId/status` | Muda o status |
 
 ## Decisões do MVP
 
-O projeto não tem login, por isso deixei o RLS do Supabase desativado. Em produção, eu ativaria o RLS com políticas por usuário autenticado.
+- **Sem login:** o projeto não tem login, por isso deixei o RLS do Supabase desativado. Em produção, eu ativaria o RLS com políticas por usuário autenticado.
+- **Busca a cada 3 segundos:** é simples e atende bem a poucos usuários. Com muitos, eu trocaria pelo Realtime do Supabase, em que o banco avisa quando chega mensagem.
+- **Telefone só com números no banco:** as telas mostram `(44) 99999-9999`, mas o banco guarda `44999999999`, para o mesmo telefone não virar dois contatos.
 
 ## Próximos passos
 
-- Responder o cliente pelo CRM
-- Mensagens em tempo real
+- Subir para o topo da lista quem escreveu por último
+- Trocar a busca a cada 3 segundos pelo Realtime do Supabase
 - Automação de status com n8n

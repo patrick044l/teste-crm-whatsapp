@@ -33,6 +33,15 @@
         </select>
       </div>
       <div id="areaMensagens" class="flex-1 space-y-2 overflow-y-auto p-4"></div>
+
+      <!-- Rodapé: responder o cliente (só aparece com um contato aberto) -->
+      <form id="formularioResposta" class="hidden bg-gray-100 p-3">
+        <p id="avisoResposta" role="alert" class="text-sm text-red-700"></p>
+        <fieldset id="camposResposta" class="flex min-w-0 gap-2">
+          <input id="campoResposta" type="text" placeholder="Escreva sua resposta" autocomplete="off" class="min-w-0 flex-1 rounded-full bg-white px-4 py-2">
+          <button type="submit" class="rounded-full bg-[#008069] px-5 py-2 font-medium text-white disabled:opacity-50">Enviar</button>
+        </fieldset>
+      </form>
     </section>
   </main>
 
@@ -44,6 +53,10 @@
     const areaMensagens = document.getElementById('areaMensagens');
     const botaoAtualizar = document.getElementById('botaoAtualizar');
     const avisoErro = document.getElementById('avisoErro');
+    const formularioResposta = document.getElementById('formularioResposta');
+    const camposResposta = document.getElementById('camposResposta');
+    const campoResposta = document.getElementById('campoResposta');
+    const avisoResposta = document.getElementById('avisoResposta');
 
     let contatoAberto = null; // o contato que o atendente clicou
 
@@ -67,6 +80,16 @@
       return elemento;
     }
 
+    // Mostra 44999991234 como (44) 99999-1234
+    function formatarTelefone(telefone) {
+      if (telefone.length !== 11) return telefone; // só formata celular com DDD
+
+      const ddd = telefone.slice(0, 2);
+      const comeco = telefone.slice(2, 7);
+      const final = telefone.slice(7);
+      return `(${ddd}) ${comeco}-${final}`;
+    }
+
     // Uma linha da lista: nome, telefone e status
     function criarItemContato(contato) {
       const destaque = contato.id === contatoAberto?.id ? 'bg-gray-100' : '';
@@ -74,7 +97,7 @@
       botao.type = 'button';
       botao.append(
         criarElemento('strong', 'block truncate', contato.name),
-        criarElemento('span', 'block text-sm text-gray-500', contato.phone),
+        criarElemento('span', 'block text-sm text-gray-500', formatarTelefone(contato.phone)),
         criarElemento('span', 'text-xs font-medium text-[#008069]', contato.status),
       );
       botao.addEventListener('click', () => abrirContato(contato));
@@ -101,6 +124,10 @@
       try {
         const contatos = await chamarApi('/api/contacts');
         listaContatos.replaceChildren(...contatos.map(criarItemContato));
+
+        // Mostra no seletor o status atual do contato aberto
+        const contatoAtual = contatos.find((contato) => contato.id === contatoAberto?.id);
+        if (contatoAtual) campoStatus.value = contatoAtual.status;
       } catch (erro) {
         mostrarErro(erro);
       }
@@ -114,10 +141,11 @@
         // Se o atendente já clicou em outro contato, ignora esta resposta
         if (idPedido !== contatoAberto.id) return;
 
-        const temNovidade = mensagens.length !== areaMensagens.children.length;
-        areaMensagens.replaceChildren(...mensagens.map(criarBalao));
-        // Só rola para o fim quando chega mensagem nova
-        if (temNovidade) areaMensagens.scrollTop = areaMensagens.scrollHeight;
+        // Só redesenha a conversa quando chega mensagem nova
+        if (mensagens.length !== areaMensagens.children.length) {
+          areaMensagens.replaceChildren(...mensagens.map(criarBalao));
+          areaMensagens.scrollTop = areaMensagens.scrollHeight; // rola até a última mensagem
+        }
       } catch (erro) {
         mostrarErro(erro);
       }
@@ -132,9 +160,12 @@
     // Ao clicar em um contato, mostra o nome, o status e a conversa dele
     function abrirContato(contato) {
       contatoAberto = contato;
-      tituloConversa.textContent = `${contato.name} · ${contato.phone}`;
+      tituloConversa.textContent = `${contato.name} · ${formatarTelefone(contato.phone)}`;
       campoStatus.value = contato.status;
       campoStatus.classList.remove('hidden');
+      formularioResposta.classList.remove('hidden');
+      campoResposta.value = ''; // apaga o rascunho, para não ir para a pessoa errada
+      avisoResposta.textContent = '';
       areaMensagens.replaceChildren();
       atualizarTela();
     }
@@ -153,10 +184,40 @@
       }
     }
 
+    // Envia a resposta do atendente para o cliente
+    async function enviarResposta(evento) {
+      evento.preventDefault(); // não deixa a página recarregar
+
+      const texto = campoResposta.value.trim();
+      if (!texto) return;
+
+      avisoResposta.textContent = '';
+      camposResposta.disabled = true; // trava o campo e o botão enquanto envia
+
+      try {
+        await chamarApi(`/api/messages/${contatoAberto.id}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: texto }),
+        });
+        campoResposta.value = '';
+        atualizarTela();
+      } catch (erro) {
+        avisoResposta.textContent = `Não foi possível enviar: ${erro.message}`;
+      }
+
+      camposResposta.disabled = false;
+      campoResposta.focus();
+    }
+
+    formularioResposta.addEventListener('submit', enviarResposta);
     campoStatus.addEventListener('change', mudarStatus);
     botaoAtualizar.addEventListener('click', atualizarTela);
 
     atualizarTela();
+
+    // Busca novidades a cada 3 segundos (3000 milissegundos), sem precisar de F5
+    setInterval(atualizarTela, 3000);
   </script>
 </body>
 </html>

@@ -38,12 +38,13 @@ Desenvolvimento orientado por IA, **sem vibecoding**.
 |---|---|---|
 | `id` | uuid | chave primária, gerada automaticamente |
 | `contact_id` | uuid | aponta para `contacts.id` |
-| `sender` | text | obrigatório (`cliente` para o simulador) |
+| `sender` | text | obrigatório: `cliente` (simulador) ou `atendente` (CRM) |
 | `content` | text | obrigatório |
 | `created_at` | timestamptz | data de envio |
 
 - Status aceitos pelo back-end: `Novo`, `Em atendimento`, `Fechado`.
-- Realtime ativo só em `messages`; o código ainda não usa.
+- Índice em `messages` (`contact_id`, `created_at`): deixa rápida a busca do histórico.
+- Realtime ativo em `contacts` e `messages`; o código ainda não usa, as telas buscam novidades a cada 3 segundos.
 - RLS desativado por decisão do MVP, que não tem login. Em produção: ativar com políticas por usuário autenticado.
 
 ## Segurança

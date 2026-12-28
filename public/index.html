@@ -41,10 +41,15 @@
     const areaMensagens = document.getElementById('areaMensagens');
     const avisoErro = document.getElementById('avisoErro');
 
-    // Desenha um balão na conversa com o texto e a hora
+    let idContato = null; // o back-end informa quando a primeira mensagem é enviada
+
+    // Desenha um balão: o que o cliente escreveu à direita (verde), a resposta à esquerda (branco)
     function mostrarMensagem(mensagem) {
+      const ehDoCliente = mensagem.sender === 'cliente';
+      const lado = ehDoCliente ? 'ml-auto bg-[#d9fdd3]' : 'bg-white';
+
       const balao = document.createElement('div');
-      balao.className = 'ml-auto w-fit max-w-[80%] rounded-lg bg-[#d9fdd3] px-3 py-2 shadow-sm';
+      balao.className = `w-fit max-w-[80%] rounded-lg px-3 py-2 shadow-sm ${lado}`;
 
       const texto = document.createElement('p');
       texto.className = 'whitespace-pre-wrap break-words';
@@ -53,11 +58,58 @@
 
       const hora = document.createElement('span');
       hora.className = 'block text-right text-xs text-gray-500';
-      hora.textContent = new Date(mensagem.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + ' ✓';
+      hora.textContent = new Date(mensagem.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      if (ehDoCliente) hora.textContent += ' ✓'; // o ✓ só aparece no que o cliente enviou
 
       balao.append(texto, hora);
       areaMensagens.appendChild(balao);
       areaMensagens.scrollTop = areaMensagens.scrollHeight; // rola até a última mensagem
+    }
+
+    // Busca a conversa, para mostrar as respostas do atendente
+    async function carregarConversa() {
+      if (!idContato) return; // ainda não enviou nenhuma mensagem
+
+      const idPedido = idContato;
+      try {
+        const resposta = await fetch(`/api/messages/${idPedido}`);
+        if (!resposta.ok) return;
+        const mensagens = await resposta.json();
+
+        // Se trocou de telefone enquanto buscava, ignora esta resposta
+        if (idPedido !== idContato) return;
+
+        // Só redesenha quando chega mensagem nova
+        if (mensagens.length <= areaMensagens.children.length) return;
+        areaMensagens.replaceChildren();
+        mensagens.forEach(mostrarMensagem);
+      } catch (erro) {
+        console.error(erro); // sem conexão: tenta de novo em 3 segundos
+      }
+    }
+
+    // Outro telefone é outra pessoa: a conversa na tela recomeça
+    function recomecarConversa() {
+      idContato = null;
+      areaMensagens.replaceChildren();
+    }
+
+    // Deixa o telefone no formato (44) 99999-9999 enquanto a pessoa digita
+    function formatarTelefone() {
+      let numeros = campoTelefone.value.replace(/\D/g, ''); // tira tudo que não é número
+
+      // Se colar o número com o 55 do Brasil na frente, tira o 55
+      if (numeros.length === 13 && numeros.startsWith('55')) numeros = numeros.slice(2);
+
+      const ddd = numeros.slice(0, 2);
+      const comeco = numeros.slice(2, 7);
+      const final = numeros.slice(7, 11);
+
+      let telefone = ddd;
+      if (comeco) telefone = `(${ddd}) ${comeco}`;
+      if (final) telefone = `(${ddd}) ${comeco}-${final}`;
+
+      campoTelefone.value = telefone;
     }
 
     // Envia a mensagem para o back-end, como o WhatsApp faria
@@ -87,6 +139,7 @@
 
         if (!resposta.ok) throw new Error(dados.erro);
 
+        idContato = dados.contato.id;
         mostrarMensagem(dados.mensagem);
         campoTexto.value = '';
       } catch (erro) {
@@ -98,9 +151,12 @@
     }
 
     formulario.addEventListener('submit', enviarMensagem);
+    campoTelefone.addEventListener('input', formatarTelefone);
 
-    // Outro telefone é outra pessoa: a conversa na tela recomeça
-    campoTelefone.addEventListener('change', () => areaMensagens.replaceChildren());
+    campoTelefone.addEventListener('change', recomecarConversa);
+
+    // Procura respostas novas a cada 3 segundos
+    setInterval(carregarConversa, 3000);
   </script>
 </body>
 </html>
