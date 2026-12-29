@@ -20,6 +20,7 @@ Desenvolvimento orientado por IA, **sem vibecoding**.
 - Back-end: Node.js + Express em `api/index.js`.
 - Publicado na Vercel (`vercel.json`): https://teste-crm-whatsapp.vercel.app. Cada `git push` na `main` publica de novo.
 - Banco: Supabase.
+- IA: Claude Haiku 5.5, pela biblioteca `@anthropic-ai/sdk`, só no back-end.
 
 ## Comandos
 - `npm run dev`: roda local em http://localhost:3000
@@ -37,8 +38,24 @@ Desenvolvimento orientado por IA, **sem vibecoding**.
 - A conversa abre em uma janela na frente; dá para responder, mudar o status e sair do contato.
 - Contato com mensagem não lida muda de cor e mostra a quantidade, até o atendente abrir.
 
+**Sugestão de resposta com IA (testada e aprovada pelo usuário em 28/12/2026)**
+- O botão "Sugerir resposta" do CRM chama `POST /api/messages/:contactId/suggestion`. A IA lê o final da conversa e o rascunho aparece no campo.
+- As regras da IA ficam em `REGRAS_DA_IA` (`api/index.js`): português, até 3 frases e não inventar preços nem prazos.
+- O campo de resposta virou `textarea`, porque em uma linha só a sugestão ficava cortada. Enter envia e Shift + Enter pula linha.
+- Se a IA falhar (sem chave, sem crédito, fora do ar), só a sugestão para; o resto do CRM continua.
+- Medido em um pedido: 1,7 segundo e cerca de US$ 0,00006. O limite de espera é de 20 segundos; dá para baixar.
+
+## Em andamento: levar a IA para o site publicado
+- [x] Chave `ANTHROPIC_API_KEY` criada e colocada na Vercel (Production e Preview)
+- [ ] Confirmar o limite de gasto da chave, porque o site é público e não tem login
+- [x] Atualizar `.env.example` e `README.md`
+- [ ] Enviar ao GitHub e testar no site
+
 ## Decisões do usuário (não mude sem perguntar)
+- **Código novo:** é montado junto. Mostre e explique cada pedaço antes de colocar no arquivo, e espere o ok.
+- **IA:** modelo Claude Haiku 5.5, o mais barato, porque as mensagens são simples. Ela só sugere; quem envia é o atendente. O uso é opcional: a IA só é chamada quando o atendente clica no botão, nunca sozinha. Se já houver texto no campo, a tela pergunta antes de trocar.
 - **Status:** cliente que escreve pela primeira vez é `Novo`; quando o atendente responde, vira `Em atendimento`. Cliente `Fechado` que escreve de novo volta para `Em atendimento`, porque já é conhecido.
+- **Sem n8n:** o back-end já muda o status sozinho, então o n8n não é necessário.
 - **Ordem da lista:** só a mensagem do cliente faz o contato subir; a resposta do atendente não.
 - **Quem é o contato:** o telefone identifica, porque não se repete. O nome pode se repetir, por isso o simulador pede nome e sobrenome.
 - **Primeira mensagem:** é escrita dentro da conversa, não na tela de perfil. O contato só é criado quando ela é enviada.
@@ -83,3 +100,4 @@ Desenvolvimento orientado por IA, **sem vibecoding**.
 
 ## Segurança
 - `SUPABASE_KEY` é a chave secreta: fica só no back-end (`.env` local e variáveis da Vercel), nunca em `public/`.
+- `ANTHROPIC_API_KEY` (IA) segue a mesma regra. Teste pago só com o ok do usuário.

@@ -118,9 +118,13 @@
 
     <form id="formularioResposta" class="border-t border-borda bg-painel p-3">
       <p id="avisoConversa" role="alert" class="text-sm text-erro"></p>
-      <fieldset id="camposResposta" class="flex min-w-0 gap-2">
-        <input id="campoResposta" type="text" placeholder="Escreva sua resposta" aria-label="Resposta" autocomplete="off" autofocus class="min-w-0 flex-1 rounded-lg border border-borda bg-cartao px-4 py-2 placeholder:text-apagado">
-        <button type="submit" class="cursor-pointer rounded-lg bg-acao px-5 py-2 font-semibold text-fundo transition-colors hover:bg-acao/85 disabled:opacity-50">Enviar</button>
+      <fieldset id="camposResposta" class="min-w-0 space-y-2">
+        <button id="botaoSugerir" type="button" class="cursor-pointer rounded-lg border border-acao px-3 py-1.5 text-sm transition-colors hover:bg-borda disabled:opacity-50">Sugerir resposta</button>
+        <!-- O campo cresce junto com o texto, para o atendente ler a sugestão inteira -->
+        <div class="flex items-end gap-2">
+          <textarea id="campoResposta" rows="1" placeholder="Escreva sua resposta" aria-label="Resposta" autocomplete="off" autofocus class="field-sizing-content max-h-52 min-w-0 flex-1 resize-none rounded-lg border border-borda bg-cartao px-4 py-2 placeholder:text-apagado"></textarea>
+          <button type="submit" class="cursor-pointer rounded-lg bg-acao px-5 py-2 font-semibold text-fundo transition-colors hover:bg-acao/85 disabled:opacity-50">Enviar</button>
+        </div>
       </fieldset>
     </form>
   </dialog>
@@ -141,6 +145,7 @@
     const camposResposta = document.getElementById('camposResposta');
     const campoResposta = document.getElementById('campoResposta');
     const avisoConversa = document.getElementById('avisoConversa');
+    const botaoSugerir = document.getElementById('botaoSugerir');
 
     // A cor do texto de cada status
     const CORES_DO_STATUS = {
@@ -358,6 +363,7 @@
       campoResposta.value = '';
       avisoConversa.textContent = '';
       areaMensagens.replaceChildren();
+      esperarIA(false);
     }
 
     // Ao clicar em um contato, abre a janela com a conversa dele
@@ -408,6 +414,48 @@
       }
     }
 
+    // Trava o campo e os botões enquanto a IA escreve, e destrava no fim
+    function esperarIA(esperando) {
+      camposResposta.disabled = esperando;
+      botaoSugerir.textContent = esperando ? 'Escrevendo...' : 'Sugerir resposta';
+    }
+
+    // Pede um rascunho para a IA e coloca no campo; quem envia é o atendente
+    async function sugerirResposta() {
+      const idPedido = idAberto;
+      const textoAntes = campoResposta.value;
+
+      // Se o atendente já escreveu algo, pergunta antes de trocar
+      if (textoAntes.trim() && !confirm('Trocar o que você escreveu pela sugestão da IA?')) return;
+
+      avisoConversa.textContent = '';
+      esperarIA(true);
+
+      try {
+        const { sugestao } = await chamarApi(`/api/messages/${idPedido}/suggestion`, { method: 'POST' });
+
+        // Se o atendente saiu da conversa ou escreveu outra coisa, ignora a sugestão
+        if (idPedido !== idAberto || campoResposta.value !== textoAntes) return;
+
+        campoResposta.value = sugestao;
+      } catch (erro) {
+        if (idPedido === idAberto) avisoConversa.textContent = erro.message;
+      }
+
+      if (idPedido !== idAberto) return;
+      esperarIA(false);
+      campoResposta.focus();
+      areaMensagens.scrollTop = areaMensagens.scrollHeight; // o campo cresceu: mostra a última mensagem
+    }
+
+    // No campo, Enter envia e Shift + Enter pula uma linha
+    function enviarComEnter(evento) {
+      if (evento.key !== 'Enter' || evento.shiftKey) return;
+
+      evento.preventDefault(); // não pula linha
+      formularioResposta.requestSubmit(); // é o mesmo que clicar em Enviar
+    }
+
     // Envia a resposta do atendente para o cliente
     async function enviarResposta(evento) {
       evento.preventDefault(); // não deixa a página recarregar
@@ -436,6 +484,8 @@
 
     formularioResposta.addEventListener('submit', enviarResposta);
     campoResposta.addEventListener('input', avisarDigitando);
+    campoResposta.addEventListener('keydown', enviarComEnter);
+    botaoSugerir.addEventListener('click', sugerirResposta);
     campoStatus.addEventListener('change', mudarStatus);
     botaoSair.addEventListener('click', () => janelaConversa.close());
     janelaConversa.addEventListener('close', sairDoContato); // vale para o X, o Esc e o clique fora
