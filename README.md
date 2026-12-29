@@ -1,5 +1,9 @@
 # CRM de WhatsApp
 
+**Veja funcionando:** [Simulador](https://teste-crm-whatsapp.vercel.app) | [CRM](https://teste-crm-whatsapp.vercel.app/crm.html)
+
+> O site é público e não tem login. Para testar, use um nome e um telefone inventados.
+
 Um ambiente simples de mensageria, com duas telas:
 
 - **Simulador de WhatsApp** (`/`): o cliente informa nome e telefone, envia mensagens e vê as respostas.

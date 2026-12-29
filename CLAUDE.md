@@ -17,7 +17,8 @@ Desenvolvimento orientado por IA, **sem vibecoding**.
 - Front-end: HTML, Tailwind CSS (CDN) e JavaScript puro em `public/`.
   - `index.html`: simulador de WhatsApp
   - `crm.html`: tela do CRM
-- Back-end: Node.js + Express em `api/index.js`, preparado para a Vercel (`vercel.json`).
+- Back-end: Node.js + Express em `api/index.js`.
+- Publicado na Vercel (`vercel.json`): https://teste-crm-whatsapp.vercel.app. Cada `git push` na `main` publica de novo.
 - Banco: Supabase.
 
 ## Comandos
