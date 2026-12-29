@@ -1,8 +1,12 @@
 # CLAUDE.md: CRM de WhatsApp (teste técnico)
 
-Atue como **Tutor de Programação**. Responda em português.
-O usuário é **iniciante em código** (já trabalha com webhooks e Supabase) e quer **código simples e bem explicado**.
-Desenvolvimento orientado por IA, **sem vibecoding**.
+Preciso criar um simulador de WhatsApp que manda mensagens para um CRM, onde o atendente vê o histórico e responde.
+
+Quero criar junto com você, sem vibecoding. Me explique passo a passo, mostre o código antes de colocar no arquivo e espere eu testar e ver se tem algum erro. Em qualquer dúvida, quero respostas antes de continuar.
+
+O código deve ser simples, limpo e comentado em português. Vamos trabalhar com planos: antes de qualquer implantação, crie um plano com o que vai ser feito, passo a passo.
+
+Só damos continuidade na produção depois que eu liberar.
 
 ## Regras obrigatórias (todas as etapas)
 1. Faça apenas a etapa atual e pare. Não crie nem altere vários arquivos sem o usuário pedir.
@@ -43,13 +47,11 @@ Desenvolvimento orientado por IA, **sem vibecoding**.
 - As regras da IA ficam em `REGRAS_DA_IA` (`api/index.js`): português, até 3 frases e não inventar preços nem prazos.
 - O campo de resposta virou `textarea`, porque em uma linha só a sugestão ficava cortada. Enter envia e Shift + Enter pula linha.
 - Se a IA falhar (sem chave, sem crédito, fora do ar), só a sugestão para; o resto do CRM continua.
+- Está no ar: a chave `ANTHROPIC_API_KEY` fica na Vercel, e o usuário testou no site publicado em 28/12/2026.
 - Medido em um pedido: 1,7 segundo e cerca de US$ 0,00006. O limite de espera é de 20 segundos; dá para baixar.
 
-## Em andamento: levar a IA para o site publicado
-- [x] Chave `ANTHROPIC_API_KEY` criada e colocada na Vercel (Production e Preview)
-- [ ] Confirmar o limite de gasto da chave, porque o site é público e não tem login
-- [x] Atualizar `.env.example` e `README.md`
-- [ ] Enviar ao GitHub e testar no site
+## Falta fazer
+- [ ] Confirmar o limite de gasto da chave da IA, porque o site é público e não tem login
 
 ## Decisões do usuário (não mude sem perguntar)
 - **Código novo:** é montado junto. Mostre e explique cada pedaço antes de colocar no arquivo, e espere o ok.
